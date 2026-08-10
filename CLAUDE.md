@@ -111,6 +111,12 @@ therefore outgrows `lines`, which is why every view is paginated and indexed fro
   rule and InMemory ignores unique indexes — the suite would certify the bug it exists to catch.
 - **`Database:Provider=none`** lets a host register its own EF provider; the test factory uses it,
   because two providers in one service collection is an error EF will not guess its way out of.
+- **An empty speaker is the narrator, not a broken report.** Echokraut's live path sends `""` for
+  quest text with no speaker (`AddonTalkHelper`: `state.Speaker ?? ""`), while the harvest labels the
+  same lines with a localised display name under its internal key `SYSTEM`. `NpcName.Canonicalise`
+  folds `""`, `SYSTEM` and the four localised names onto `SYSTEM`, so live and harvest votes land on
+  one entry. Rejecting the empty name — which is what the first version did — threw away most of the
+  quest dialogue in the game, on both endpoints.
 - **An empty `Admin:PasswordHash` refuses every login**, never allows every login.
 - **`Server:BehindReverseProxy` is opt-in and matters more than it looks.** Off, `X-Forwarded-For` is
   ignored — correct for a directly exposed port, where honouring it would let a caller invent an

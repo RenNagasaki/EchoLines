@@ -66,6 +66,12 @@ Notes for client authors:
   own value as the key. Send it anyway — a mismatch is logged and is a useful signal that the two
   sides have drifted.
 - **The text must already be tokenised.** Replace the character name before sending, not after.
+- **Narrator lines are welcome and need no special handling.** Quest text with no speaker — the
+  SYSTEM, QIB and POPMESSAGE entries — is a large part of the game's dialogue. Send `npc` empty, or
+  send `SYSTEM`, or send the localised display name the harvest produces (`Narrator`, `Erzähler`,
+  `Narrateur`, `ナレーター`): the server folds all of them onto `SYSTEM`. That folding matters,
+  because the live path sends an empty speaker and the harvest sends a display name for the very same
+  line — kept apart, one line would sit in the database twice and neither copy would reach three votes.
 
 ## Admin UI
 

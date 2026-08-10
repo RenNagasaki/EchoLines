@@ -54,6 +54,13 @@
               "critical": true
             },
             {
+              "id": "api-narrator",
+              "text": "Quest text with no speaker is accepted and shows up under SYSTEM",
+              "hint": "Narrator lines are a large part of the game's dialogue. The live path sends an empty speaker, the harvest sends 'Narrator'/'Erzähler' — both must land on the SAME entry, otherwise neither ever reaches three votes.",
+              "new": true,
+              "critical": true
+            },
+            {
               "id": "api-consensus",
               "text": "The same line reported by three different installations is promoted on the third",
               "hint": "Use three different installId GUIDs. After the second nothing should be public yet; after the third it appears in Insights.",

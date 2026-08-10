@@ -185,10 +185,9 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
         if (npc is null)
             return (null, $"the text does not reproduce the slug in the file name (recomputed '{recomputed}')");
 
-        if (string.IsNullOrWhiteSpace(npc))
-            return (null, "no NPC name in the file name");
-
-        return (new ParsedFile(lang, npc, Empty(gender), Empty(race), text, recomputed), null);
+        // An empty name segment is not a broken file: the live path writes "" for narrator lines, so
+        // `English_None_Unknown__slug.json` is quest text with no speaker. See NpcName.
+        return (new ParsedFile(lang, NpcName.Canonicalise(npc), Empty(gender), Empty(race), text, recomputed), null);
     }
 
     /// <summary>

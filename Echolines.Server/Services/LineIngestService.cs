@@ -223,10 +223,12 @@ public class LineIngestService(
         if (!LineLimits.IsKnownLanguage(line.Lang))
             return null;
 
-        var npc = line.Npc?.Trim();
+        // An absent speaker is the narrator, not a broken report — see NpcName. Rejecting it would
+        // silently drop most of the quest dialogue in the game, since the live path sends "" for it.
+        var npc = NpcName.Canonicalise(line.Npc);
         var text = line.Text?.Trim();
 
-        if (string.IsNullOrEmpty(npc) || npc.Length > LineLimits.MaxNpcNameLength)
+        if (npc.Length > LineLimits.MaxNpcNameLength)
             return null;
 
         if (string.IsNullOrEmpty(text) || text.Length > LineLimits.MaxTextLength)
