@@ -79,19 +79,69 @@ Notes for client authors:
 The password is a PBKDF2 hash in `Admin__PasswordHash`. Generate one with:
 
 ```
-docker compose run --rm server dotnet Echolines.Server.dll hash-password
+docker run --rm -it ghcr.io/rennagasaki/echolines:latest hash-password
 ```
 
 An empty hash refuses every login rather than allowing every login.
 
 ## Running it
 
+The image is on GHCR, so no clone is needed — take `docker-compose.yml` and `.env.example` from this
+repository, put them in a directory together, and fill in the `.env`.
+
 ```
-cp .env.example .env      # set POSTGRES_PASSWORD and ADMIN_PASSWORD_HASH
+curl -O https://raw.githubusercontent.com/RenNagasaki/Echolines/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/RenNagasaki/Echolines/main/.env.example
+
+# The operator password hash. Generate it with a plain `docker run`, not through compose:
+# the compose service declares ADMIN_PASSWORD_HASH as required, so it refuses to start any
+# command — including this one — until the value it is meant to produce already exists.
+docker run --rm -it ghcr.io/rennagasaki/echolines:latest hash-password
+
+# paste the resulting pbkdf2$… string into ADMIN_PASSWORD_HASH, set POSTGRES_PASSWORD, then:
 docker compose up -d
 ```
 
-The schema is migrated on startup.
+The database schema is created and migrated on startup; there is no separate setup step. The admin
+UI is at `/admin`, the health probe at `/healthz`.
+
+### Configuration
+
+Every setting is an environment variable on the `server` container. Double underscore is the section
+separator — `Admin__PasswordHash` is the `Admin:PasswordHash` setting.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ConnectionStrings__Default` | — | **Required.** Npgsql connection string. |
+| `Admin__PasswordHash` | empty | **Required in practice.** PBKDF2 hash from `hash-password`. Empty refuses every login. |
+| `Admin__SessionLifetime` | `7.00:00:00` | How long a signed-in operator stays signed in (`d.hh:mm:ss`). |
+| `Admin__LoginAttemptsPerMinute` | `5` | Login attempts per minute per IP. The only attack a single account has is brute force. |
+| `Server__BehindReverseProxy` | `false` | Honour `X-Forwarded-For`/`-Proto`. **Set this when TLS is terminated in front** — see below. |
+| `Server__ForwardLimit` | `1` | How many proxies deep to trust. Raise only if you really have a chain. |
+| `Ingest__PromotionThreshold` | `3` | Distinct installations before a quarantined line becomes public. |
+| `Ingest__MaxLinesPerLiveRequest` | `200` | Batch cap on `/v1/lines`; above it, `400`. |
+| `Ingest__MaxLinesPerImportRequest` | `1000` | Chunk cap on `/v1/lines/import`. |
+| `RateLimit__LivePermitPerMinute` | `20` | Requests per minute per installation and IP on the live path. |
+| `RateLimit__ImportPermitPerMinute` | `6` | Same for the bulk path. Deliberately low: a harvest should take hours, not minutes. |
+| `ASPNETCORE_HTTP_PORTS` | `8080` | Port inside the container. |
+
+Data lives in the `echolines-data` volume. That volume is the deployment — the container itself holds
+nothing worth keeping.
+
+### Behind a reverse proxy
+
+**Set `Server__BehindReverseProxy=true` whenever something terminates TLS in front of the container**,
+and bind the published port to `127.0.0.1` so the plain-HTTP port is not reachable from outside.
+Without it two things fail quietly rather than loudly:
+
+- Every client shares a single rate-limit bucket, because they all arrive from the proxy's address.
+- The admin session cookie never gets its `Secure` flag, because the request reaches the app as HTTP.
+
+Conversely, do **not** set it when the port is exposed directly: the app would then believe an
+`X-Forwarded-For` header any caller can write, which hands them a way around the rate limit.
+
+The service speaks plain HTTP by design and holds no certificates. TLS belongs to whatever sits in
+front.
 
 ## Development
 

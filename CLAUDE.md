@@ -93,6 +93,12 @@ therefore outgrows `lines`, which is why every view is paginated and indexed fro
 - **`Database:Provider=none`** lets a host register its own EF provider; the test factory uses it,
   because two providers in one service collection is an error EF will not guess its way out of.
 - **An empty `Admin:PasswordHash` refuses every login**, never allows every login.
+- **`Server:BehindReverseProxy` is opt-in and matters more than it looks.** Off, `X-Forwarded-For` is
+  ignored — correct for a directly exposed port, where honouring it would let a caller invent an
+  address per request and walk around the rate limit. On, the forwarded address is used — required
+  behind a TLS-terminating proxy, or every client shares one rate-limit bucket and the admin cookie
+  never gets its `Secure` flag (`CookieSecurePolicy.SameAsRequest` sees plain HTTP). Both failure
+  modes are silent; `ReverseProxyTests` pins both directions.
 
 ## State of the plan
 

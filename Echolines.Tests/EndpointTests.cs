@@ -16,7 +16,7 @@ namespace Echolines.Tests;
 
 /// <summary>Boots the real host with SQLite swapped in for Postgres, so routing, model binding and the
 /// rate limiter are exercised as configured rather than as imagined.</summary>
-public sealed class EcholinesFactory : WebApplicationFactory<Program>
+public class EcholinesFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 

@@ -4,6 +4,7 @@ using Echolines.Server.Components;
 using Echolines.Server.Data;
 using Echolines.Server.Endpoints;
 using Echolines.Server.Services;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,6 +67,30 @@ if (!app.Configuration.GetValue("Database:SkipMigrationOnStartup", false))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<EcholinesDbContext>();
     await db.Database.MigrateAsync();
+}
+
+// Behind a TLS-terminating reverse proxy the request reaches this container as plain HTTP from the
+// proxy's own address. Two things break silently without this: every client shares one rate-limit
+// bucket, because RemoteIpAddress is the proxy for all of them; and the admin cookie never gets its
+// Secure flag, because CookieSecurePolicy.SameAsRequest sees http.
+//
+// Off by default and opt-in, because trusting X-Forwarded-For is only safe when something in front is
+// actually rewriting it. On a directly exposed port it would let any caller claim any address and walk
+// straight around the rate limit.
+if (app.Configuration.GetValue("Server:BehindReverseProxy", false))
+{
+    var forwarded = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = app.Configuration.GetValue("Server:ForwardLimit", 1),
+    };
+
+    // The proxy sits on the container network with an address we cannot know in advance, and the
+    // default known-proxy list (loopback only) would drop its headers unread.
+    forwarded.KnownNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+
+    app.UseForwardedHeaders(forwarded);
 }
 
 app.UseStaticFiles();

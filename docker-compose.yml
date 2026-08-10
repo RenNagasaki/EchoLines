@@ -1,5 +1,5 @@
-# Reference deployment. Postgres in its own container with a volume, credentials from the
-# environment — never baked into the image.
+# Reference deployment. Copy this file and .env.example next to each other, fill in .env, and run
+# `docker compose up -d` — no clone of the repository is needed, the image comes from GHCR.
 services:
   db:
     image: postgres:17-alpine
@@ -24,11 +24,22 @@ services:
         condition: service_healthy
     environment:
       ConnectionStrings__Default: "Host=db;Database=echolines;Username=echolines;Password=${POSTGRES_PASSWORD}"
-      # Password hash for the single operator account, see Admin/AdminAuth. Generate with:
-      #   dotnet run --project Echolines.Server -- hash-password
+
+      # PBKDF2 hash of the single operator password. Generate it without this stack, because a
+      # compose service cannot produce the value its own definition demands:
+      #   docker run --rm -it ghcr.io/rennagasaki/echolines:latest hash-password
+      # Empty refuses every login rather than allowing every login.
       Admin__PasswordHash: ${ADMIN_PASSWORD_HASH:?set ADMIN_PASSWORD_HASH in .env}
+
+      # Set to true when something terminates TLS in front of this container. Without it every client
+      # shares one rate-limit bucket and the admin cookie never gets its Secure flag. Leave it false
+      # when the port below is reachable directly — otherwise a caller can forge X-Forwarded-For and
+      # walk around the rate limit.
+      Server__BehindReverseProxy: ${BEHIND_REVERSE_PROXY:-false}
     ports:
-      - "8080:8080"
+      # Bind to localhost when a reverse proxy is in front, so the plain-HTTP port is not public:
+      #   "127.0.0.1:8080:8080"
+      - "${BIND_ADDRESS:-0.0.0.0}:8080:8080"
 
 volumes:
   echolines-data:
