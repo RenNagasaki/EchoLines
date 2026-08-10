@@ -39,8 +39,14 @@ sonarqube:
     # file that holds a decision — the ingest, promotion, review, import and key services — stays measured.
     # Project key hardcoded, like the GitHub mirror target below: it is not a secret, it never differs
     # between branches, and a CI/CD variable for it is one more thing to forget when the repo is cloned.
+    #
+    # ⚠ It is NOT "Echolines". SonarQube projects here are provisioned by the GitLab integration, which
+    # generates the key as echotools_<repo>_<uuid> — Echokraut's is echotools_echokraut_9b9e9dc6-… for
+    # the same reason. Only the provisioned project carries the permissions the CI token holds; a
+    # hand-created project with a tidy name answers 403 (Forbidden) to that token and fails the job
+    # before it analyses a single line.
     - >
-      dotnet sonarscanner begin /key:"Echolines"
+      dotnet sonarscanner begin /key:"echotools_echolines_752836cc-9f0e-42e8-a523-2af591d96d44"
       /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN"
       /d:sonar.exclusions="**/Migrations/**"
       /d:sonar.coverage.exclusions="**/*.razor,**/Program.cs,**/Migrations/**"

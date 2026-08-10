@@ -11,9 +11,14 @@ ASP.NET Core server (net10.0) behind Echokraut's community line database. The pl
 - **`NuGet.config` in the repo root is load-bearing.** The machine has a private company feed
   configured globally that answers `401`; the file clears the source list down to nuget.org. Restore
   fails without it, in the container too.
-- **SonarQube project key: `Echolines`** (same as the repo name). **Hardcoded in `.gitlab-ci.yml`**,
-  not a CI/CD variable — it is not a secret and never varies, and a variable for it is one more thing
-  to forget. Only `SONAR_HOST_URL` and `SONAR_TOKEN` come from the group-level variables.
+- **SonarQube project key: `echotools_echolines_752836cc-9f0e-42e8-a523-2af591d96d44`.**
+  **Hardcoded in `.gitlab-ci.yml`**, not a CI/CD variable — it is not a secret and never varies.
+  Only `SONAR_HOST_URL` and `SONAR_TOKEN` come from the group-level variables.
+  ⚠ **It is not the repo name.** Projects on this instance are provisioned by the GitLab integration,
+  which generates `echotools_<repo>_<uuid>`; Echokraut's is `echotools_echokraut_9b9e9dc6-…`. Only the
+  provisioned project carries the permissions the CI token holds — a hand-created project with a tidy
+  name answers `403 Forbidden` to that token and the job dies in the pre-processing step. There is a
+  stray hand-created `Echolines` project on the server from 2026-08-10 that should be deleted.
   Exclusion: `**/Migrations/**` — the migration files are generated, and their findings are noise
   nobody can act on without breaking the migration.
   Coverage exclusions: `**/*.razor,**/Program.cs,**/Migrations/**` — markup, host wiring and
@@ -23,7 +28,8 @@ ASP.NET Core server (net10.0) behind Echokraut's community line database. The pl
   or the quality gate fails on `new_coverage` alone:
   ```powershell
   $env:PATH = "C:\Users\the maintainer\.dotnet;C:\Users\the maintainer\.dotnet\tools;$env:PATH"
-  dotnet-sonarscanner begin /key:Echolines /d:sonar.host.url=https://sonarqube.example.org `
+  dotnet-sonarscanner begin /key:echotools_echolines_752836cc-9f0e-42e8-a523-2af591d96d44 `
+    /d:sonar.host.url=https://sonarqube.example.org `
     /d:sonar.token=$SONAR_TOKEN /d:sonar.exclusions=**/Migrations/** `
     /d:sonar.coverage.exclusions="**/*.razor,**/Program.cs,**/Migrations/**" `
     /d:sonar.cs.opencover.reportsPaths=TestResults/**/coverage.opencover.xml
