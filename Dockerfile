@@ -21,6 +21,17 @@ RUN dotnet restore Echolines.Server/Echolines.Server.csproj
 COPY . .
 RUN dotnet publish Echolines.Server/Echolines.Server.csproj -c Release -o /app --no-restore
 
+# TEMPORARY DIAGNOSTIC. The same SDK version produces the Blazor assets on Windows and in WSL Linux,
+# but not here, so the difference is in this image rather than in the source or the commands. This
+# prints what it actually has to work with. Remove once the cause is known.
+RUN echo "=== aspnetcore runtime ===" && dotnet --list-runtimes | grep -i aspnet \
+    ; echo "=== is the internal assets package restored? (blazor.web.js lives in it, not in the SDK) ===" \
+    ; ls -d /root/.nuget/packages/microsoft.aspnetcore.app.internal.assets/* 2>/dev/null || echo "  NOT RESTORED" \
+    ; echo "=== blazor.web.js anywhere in the nuget cache ===" \
+    ; find /root/.nuget/packages -name 'blazor.web.js' 2>/dev/null | head -3 \
+    ; echo "=== published wwwroot ===" ; find /app/wwwroot -type f 2>/dev/null \
+    ; true
+
 # Fail the build rather than ship an admin UI that renders and does nothing. Everything in it — the
 # checkboxes, the release buttons, the filters — runs over the Blazor circuit, and the circuit cannot
 # start without this file. Its absence is invisible from the outside: the pages still look right.
