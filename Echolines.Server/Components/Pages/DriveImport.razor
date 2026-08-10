@@ -20,11 +20,32 @@
     its own file name goes into the conflict list instead of being guessed at.
 </p>
 
-<InputFile OnChange="OnFiles" multiple accept=".json,.zip" disabled="@_busy" />
+@* Selecting files does NOT start the import. This writes straight into the public table, bypassing
+   quarantine, so there has to be a moment where the operator can look at what they picked and back
+   out — "clicked a file, thousands of rows went live" is not a recoverable mistake. *@
+<div class="filters">
+    <InputFile OnChange="OnSelected" multiple accept=".json,.zip" disabled="@_busy" />
+
+    <button disabled="@(_selected.Count == 0 || _busy)" @onclick="Import">
+        @(_selected.Count == 0 ? "Import" : $"Import {_selected.Count} file(s)")
+    </button>
+
+    @if (_selected.Count > 0 && !_busy)
+    {
+        <button @onclick="ClearSelection">Clear</button>
+    }
+</div>
+
+@if (_selected.Count > 0 && !_busy)
+{
+    <p class="hint">
+        Selected: @string.Join(", ", _selected.Take(FilesListed).Select(f => f.Name))@(_selected.Count > FilesListed ? $" … and {_selected.Count - FilesListed} more" : "")
+    </p>
+}
 
 @if (_busy)
 {
-    <p>Importing @_fileCount file(s)…</p>
+    <p>Importing @_selected.Count file(s)… this is not a background job, leave the page open.</p>
 }
 
 @if (_report is not null)
@@ -66,30 +87,42 @@
 
 @code {
     private const int ConflictsShown = 200;
+    private const int FilesListed = 5;
 
+    private IReadOnlyList<IBrowserFile> _selected = [];
     private DriveImportReport? _report;
     private string? _error;
     private bool _busy;
-    private int _fileCount;
 
-    private async Task OnFiles(InputFileChangeEventArgs e)
+    private void OnSelected(InputFileChangeEventArgs e)
     {
+        _selected = e.GetMultipleFiles(DriveUploadReader.MaxFiles);
+        _report = null;
+        _error = null;
+    }
+
+    private void ClearSelection() => _selected = [];
+
+    private async Task Import()
+    {
+        if (_selected.Count == 0)
+            return;
+
         _busy = true;
         _report = null;
         _error = null;
 
         try
         {
-            await using var bundle = await DriveUploadReader.ReadAsync(
-                e.GetMultipleFiles(DriveUploadReader.MaxFiles));
-
-            _fileCount = bundle.Items.Count;
+            await using var bundle = await DriveUploadReader.ReadAsync(_selected);
             _report = await Importer.ImportAsync(bundle.Items);
+            _selected = [];
         }
         catch (Exception ex)
         {
             // Whatever went wrong — an oversized archive, a corrupt zip, a dropped connection — belongs
-            // on the page, not in a 500 that loses the operator's whole selection.
+            // on the page, not in a 500 that loses the operator's whole selection. The selection is
+            // kept on failure so a retry does not mean picking every file again.
             _error = $"Import failed: {ex.Message}";
         }
         finally

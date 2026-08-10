@@ -221,6 +221,13 @@
           "title": "Drive import",
           "items": [
             {
+              "id": "imp-confirm",
+              "text": "Picking files does not import anything until the Import button is pressed",
+              "hint": "The selection is listed first and the button names the file count. This import writes straight into the public table, so an accidental click must not be enough.",
+              "new": true,
+              "critical": true
+            },
+            {
               "id": "imp-many",
               "text": "Selecting many .json files at once imports them into the public stock",
               "new": true,
