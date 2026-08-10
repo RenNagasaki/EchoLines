@@ -139,6 +139,13 @@
               "critical": true
             },
             {
+              "id": "adm-login-no500",
+              "text": "Signing in never answers a server error, with any password",
+              "hint": "A 500 here means the sign-in handler collides with the login page route. It looks identical for a right and a wrong password, so try both.",
+              "new": true,
+              "critical": true
+            },
+            {
               "id": "adm-nohash",
               "text": "With no ADMIN_PASSWORD_HASH set, every login is refused and the page says so",
               "hint": "It must fail closed. An empty hash must never mean 'no password needed'.",

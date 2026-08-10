@@ -53,7 +53,15 @@ Echolines.Server/
 Echolines.Tests/          xUnit, in-memory SQLite
 ```
 
-## The four things that are easy to get wrong
+## The five things that are easy to get wrong
+
+**0. A form must never post to its own Razor page route.** Since .NET 8 a component route answers
+`POST` as well — that is how static form handling works — so a minimal-API handler mapped onto the
+same path is a second, equally specific match and routing throws `AmbiguousMatchException`. The
+sign-in form posts to `AdminEndpoints.SignInPath` (`/admin/signin`), never to the page at
+`/admin/login`. This shipped broken once: every sign-in answered `500`, right password or wrong,
+while the whole suite stayed green because no test routed a POST. `AdminLoginTests` does now.
+
 
 **1. `LineKey` must not use `Path.GetInvalidFileNameChars()`.** The key is the same string as
 Echokraut's WAV file name and `*.ekpack` entry, produced by `TalkTextHelper.VoiceMessageToFileName`.

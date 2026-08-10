@@ -18,8 +18,10 @@ else if (!string.IsNullOrEmpty(Error))
     <p class="error">Wrong password.</p>
 }
 
-@* A plain form post, not an interactive component: the sign-in cookie needs the real HTTP response. *@
-<form method="post" action="/admin/login" class="login">
+@* A plain form post, not an interactive component: the sign-in cookie needs the real HTTP response.
+   It posts to SignInPath, NOT to this page's own route — a component route answers POST too, and two
+   equally specific matches make routing throw instead of signing anyone in. *@
+<form method="post" action="@AdminEndpoints.SignInPath" class="login">
     <AntiforgeryToken />
     <label for="password">Operator password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" autofocus />

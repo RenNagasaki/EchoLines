@@ -12,12 +12,22 @@ public static class AdminEndpoints
     public const string LoginPath = "/admin/login";
 
     /// <summary>
+    /// The POST target, deliberately NOT the page path. A Razor component route answers POST as well
+    /// since .NET 8 (that is how static form handling works), so a handler mapped onto the page path is
+    /// a second equally specific match and routing throws AmbiguousMatchException — a 500 on every
+    /// sign-in attempt, right password or wrong.
+    /// </summary>
+    public const string SignInPath = "/admin/signin";
+
+    public const string SignOutPath = "/admin/logout";
+
+    /// <summary>
     /// Sign-in and sign-out live in plain form-post endpoints rather than in the Blazor circuit:
     /// issuing a cookie needs the real HTTP response, which an interactive component no longer has.
     /// </summary>
     public static void MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost(LoginPath, async (
+        app.MapPost(SignInPath, async (
                 HttpContext http,
                 IOptions<AdminOptions> options,
                 ILoggerFactory loggerFactory) =>
@@ -55,7 +65,8 @@ public static class AdminEndpoints
             })
             .RequireRateLimiting(LoginRateLimitPolicy);
 
-        app.MapPost("/admin/logout", async (HttpContext http) =>
+        // No page lives at this path, so there is nothing here to collide with.
+        app.MapPost(SignOutPath, async (HttpContext http) =>
         {
             await http.SignOutAsync(CookieScheme);
             return Results.Redirect(LoginPath);
@@ -68,7 +79,7 @@ public static class AdminEndpoints
             .AddCookie(CookieScheme, o =>
             {
                 o.LoginPath = LoginPath;
-                o.LogoutPath = "/admin/logout";
+                o.LogoutPath = SignOutPath;
                 o.AccessDeniedPath = LoginPath;
                 o.Cookie.Name = CookieScheme;
                 o.Cookie.HttpOnly = true;
