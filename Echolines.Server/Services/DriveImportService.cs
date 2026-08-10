@@ -140,9 +140,7 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
         if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             return (null, "not a .json file");
 
-        // {Language}_{Gender}_{Race}_{Name}_{slug}.json — the NPC name is the only part that may itself
-        // contain an underscore, and the slug never can (the plugin strips '_' when building it), so the
-        // first three and the last segment are fixed and everything between them is the name.
+        // {Language}_{Gender}_{Race}_{Name}_{slug}.json
         var stem = name[..^5];
         var parts = stem.Split('_');
         if (parts.Length < 5)
@@ -153,11 +151,7 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
 
         var gender = parts[1];
         var race = parts[2];
-        var npc = string.Join('_', parts[3..^1]);
-        var slugFromName = parts[^1];
-
-        if (string.IsNullOrWhiteSpace(npc))
-            return (null, "no NPC name in the file name");
+        var rest = string.Join('_', parts[3..]);
 
         string? text;
         try
@@ -178,13 +172,45 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
 
         var recomputed = LineKey.FromText(text);
 
-        // The disagreement that matters: it means either the file name and the body describe different
-        // lines, or the body still holds the character name the file name had tokenised away. Neither is
-        // something to guess at, and the second must never reach a public table.
-        if (!string.Equals(recomputed, slugFromName, StringComparison.Ordinal))
-            return (null, $"file name slug '{slugFromName}' does not match the text (recomputed '{recomputed}')");
+        // The NPC name and the slug are BOTH in `rest`, separated by an underscore — but which one is
+        // not decidable from the underscores alone. The plugin strips '_' when building a slug, yet the
+        // stored names contain them anyway, because characters the plugin kept were substituted on the
+        // way into Drive: "Oh, you are Lyse's friend" is stored as ...lyse_sfriend... So the split is
+        // located by the recomputed slug instead of guessed: take the leftmost cut whose tail matches.
+        var npc = SplitOffSlug(rest, recomputed);
+
+        // No cut works ⇒ the file name and the body genuinely describe different lines, or the body
+        // still holds the character name the file name had tokenised away. Neither is something to
+        // guess at, and the second must never reach a public table.
+        if (npc is null)
+            return (null, $"the text does not reproduce the slug in the file name (recomputed '{recomputed}')");
+
+        if (string.IsNullOrWhiteSpace(npc))
+            return (null, "no NPC name in the file name");
 
         return (new ParsedFile(lang, npc, Empty(gender), Empty(race), text, recomputed), null);
+    }
+
+    /// <summary>
+    /// Cuts <paramref name="rest"/> ("{NpcName}_{slug}") at the underscore that makes the tail the
+    /// expected slug, and returns the NPC name. Null when no cut does.
+    /// </summary>
+    /// <remarks>
+    /// Leftmost first, so the longest possible tail wins: an NPC name may contain an underscore of its
+    /// own ("Wandering_Minstrel"), and the tail has to be verified either way, so the first cut that
+    /// verifies is the right one.
+    /// </remarks>
+    private static string? SplitOffSlug(string rest, string expectedSlug)
+    {
+        var expected = LineKey.Normalise(expectedSlug);
+
+        for (var i = rest.IndexOf('_'); i >= 0; i = rest.IndexOf('_', i + 1))
+        {
+            if (LineKey.Normalise(rest[(i + 1)..]) == expected)
+                return rest[..i];
+        }
+
+        return null;
     }
 
     private static string? Empty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;

@@ -76,8 +76,23 @@ public class DriveImportTests
 
         Assert.Equal(0, report.Imported);
         var conflict = Assert.Single(report.Conflicts);
-        Assert.Contains("does not match the text", conflict.Reason);
+        Assert.Contains("does not reproduce the slug", conflict.Reason);
         Assert.Empty(db.Lines);
+    }
+
+    [Fact]
+    public async Task Punctuation_is_forgiven_but_a_different_wording_is_not()
+    {
+        // The tolerance added for substituted characters must not become tolerance for a different
+        // line. Only punctuation is ignored when matching; letters still have to agree.
+        using var h = new IngestTestHarness();
+        var name = NameFor("Well met, adventurer.");
+
+        await using var db = h.NewContext();
+        var report = await Service(h, db).ImportAsync([File(name, "Well met, traveller.")]);
+
+        Assert.Equal(0, report.Imported);
+        Assert.Single(report.Conflicts);
     }
 
     [Fact]
@@ -110,6 +125,34 @@ public class DriveImportTests
         Assert.Equal(1, report.Imported);
         Assert.Equal(1, report.AlreadyKnown);
         Assert.Equal(1, await db.Lines.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_stored_name_whose_apostrophe_became_an_underscore_still_imports()
+    {
+        using var h = new IngestTestHarness();
+
+        // Verbatim from the real Drive stock. The plugin's slug keeps the apostrophe — it is a legal
+        // file-name character on Windows — but the stored name has an underscore in its place, so the
+        // slug contains the one character the plugin swore it never would. Rejecting these throws away
+        // good material, and splitting on the last underscore also drags half the slug into the NPC name.
+        const string text = "Oh, you are Lyse's friend. Are you here to help us too?";
+        const string name =
+            "English_Female_AuRa_Bright-eyed Mol Girl_ohyouarelyse_sfriendareyouheretohelpustoo.json";
+
+        await using var db = h.NewContext();
+        var report = await Service(h, db).ImportAsync([File(name, text)]);
+
+        Assert.Empty(report.Conflicts);
+        Assert.Equal(1, report.Imported);
+
+        var line = await db.Lines.SingleAsync();
+        Assert.Equal("Bright-eyed Mol Girl", line.NpcName);
+        Assert.Equal("Female", line.Gender);
+        Assert.Equal("AuRa", line.Race);
+        Assert.Equal(text, line.Text);
+        // The key stays the canonical one, with the apostrophe the plugin would have produced.
+        Assert.Equal(LineKey.FromText(text), line.TextHash);
     }
 
     [Fact]

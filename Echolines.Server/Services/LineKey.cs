@@ -55,4 +55,28 @@ public static class LineKey
 
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Strips a key down to letters and digits, for comparing a computed key against one that has been
+    /// through a file system.
+    /// </summary>
+    /// <remarks>
+    /// The legacy Google Drive names have had characters substituted along the way: an apostrophe the
+    /// plugin kept ("Oh, you are Lyse's friend") appears as <c>_</c> in the stored file name. The two
+    /// strings describe the same line and must compare equal, or the import throws away good material.
+    /// Only punctuation is dropped, so this stays strict about the case it exists to catch — a body
+    /// still holding a real character name differs in letters, not in punctuation.
+    /// </remarks>
+    public static string Normalise(string key)
+    {
+        var sb = new StringBuilder(key.Length);
+
+        foreach (var c in key)
+        {
+            if (char.IsLetterOrDigit(c))
+                sb.Append(c);
+        }
+
+        return sb.ToString();
+    }
 }

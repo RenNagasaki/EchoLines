@@ -246,7 +246,7 @@
             {
               "id": "imp-conflict",
               "text": "A file whose text does not match the slug in its own name is listed as a conflict and not imported",
-              "hint": "Usually this means the body still holds a real character name. It must never reach the database.",
+              "hint": "Usually this means the body still holds a real character name. It must never reach the database. Characters that were substituted on the way into Drive — an apostrophe stored as '_' — are NOT a conflict and must import normally; check a line with an apostrophe in it.",
               "new": true,
               "critical": true
             },
