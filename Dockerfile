@@ -1,5 +1,12 @@
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+#
+# ⚠ The SDK is PINNED, and the pin is load-bearing. The floating `sdk:10.0` tag moved on to 10.0.3xx,
+# which produced a publish output with no Blazor framework assets at all: no wwwroot/_framework, and
+# not one _framework route in the static-web-assets manifest either (10 endpoints instead of 30).
+# The admin UI then rendered perfectly and reacted to nothing, because /_framework/blazor.web.js
+# answered 404 and no circuit ever started. Same source, same commands — only the SDK differed.
+# Before raising this pin, build it and check the assertion below still passes.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.101 AS build
 WORKDIR /src
 
 # NuGet.config comes first and on its own: <redacted> has a private company feed configured
@@ -13,6 +20,12 @@ RUN dotnet restore Echolines.Server/Echolines.Server.csproj
 
 COPY . .
 RUN dotnet publish Echolines.Server/Echolines.Server.csproj -c Release -o /app --no-restore
+
+# Fail the build rather than ship an admin UI that renders and does nothing. Everything in it — the
+# checkboxes, the release buttons, the filters — runs over the Blazor circuit, and the circuit cannot
+# start without this file. Its absence is invisible from the outside: the pages still look right.
+RUN test -s /app/wwwroot/_framework/blazor.web.js \
+    || (echo "FATAL: blazor.web.js missing from the publish output — the admin UI would be inert. See the SDK pin above." >&2 && exit 1)
 
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

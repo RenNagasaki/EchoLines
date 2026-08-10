@@ -12,6 +12,16 @@
 </head>
 <body>
     <Routes />
+
+    @* Blazor unhides this itself when the circuit fails or drops. Without it the page just stops
+       responding to clicks with no explanation — which is exactly how a proxy that does not forward
+       the /_blazor WebSocket presents itself: everything renders, nothing reacts. *@
+    <div id="blazor-error-ui">
+        The connection to the server was lost, so nothing on this page will respond.
+        <a href="" class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

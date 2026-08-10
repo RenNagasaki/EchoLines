@@ -143,6 +143,34 @@ Conversely, do **not** set it when the port is exposed directly: the app would t
 The service speaks plain HTTP by design and holds no certificates. TLS belongs to whatever sits in
 front.
 
+**The proxy must forward WebSockets.** The admin UI is Blazor Server: every control on it — the
+checkboxes, the release and turn-down buttons, the filters — works through a WebSocket connection to
+`/_blazor`. A proxy that drops the `Upgrade`/`Connection` headers leaves the pages rendering perfectly
+and reacting to nothing at all, which reads like a broken page rather than a broken proxy. The
+reporting endpoints under `/v1` are unaffected; they are plain HTTP and keep working either way.
+
+nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade    $http_upgrade;    # these two lines are the WebSocket part
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 100s;   # the circuit is long-lived; a short timeout drops it mid-session
+}
+```
+
+Traefik and Caddy handle the upgrade on their own and need nothing extra. In a Kubernetes ingress,
+check the controller's own WebSocket setting — several disable it by default.
+
+To confirm it works, open the admin UI and look at the browser's network tab, filtered to `WS`: there
+must be a connection to `/_blazor` sitting at `101 Switching Protocols`. If the circuit cannot be
+established the page shows a bar along the bottom saying the connection was lost.
+
 ## Development
 
 ```

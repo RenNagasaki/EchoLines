@@ -108,3 +108,20 @@ td.text { max-width: 60ch; }
 .pager { display: flex; gap: .75rem; align-items: center; margin: 1rem 0; }
 
 .login { display: flex; flex-direction: column; gap: .5rem; max-width: 20rem; margin-top: 1rem; }
+
+/* Hidden until Blazor unhides it. Deliberately loud: a dead circuit makes every control on the page
+   silently inert, and a silent failure sends you looking for a bug in the page instead. */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    padding: .8rem 1.2rem;
+    background: #ffefc2;
+    color: #4a3800;
+    box-shadow: 0 -1px 4px rgb(0 0 0 / .3);
+}
+
+#blazor-error-ui a, #blazor-error-ui .dismiss { color: inherit; margin-left: 1rem; cursor: pointer; }

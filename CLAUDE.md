@@ -53,7 +53,15 @@ Echolines.Server/
 Echolines.Tests/          xUnit, in-memory SQLite
 ```
 
-## The five things that are easy to get wrong
+## The six things that are easy to get wrong
+
+**-1. The SDK image tag in the Dockerfile is pinned on purpose.** The floating `sdk:10.0` moved to
+10.0.3xx and produced a publish output with no Blazor framework assets: no `wwwroot/_framework`, and
+not one `_framework` route in the static-web-assets manifest (10 endpoints instead of 30). Same
+source, same commands — only the SDK differed. The admin UI then rendered perfectly and responded to
+nothing, because `/_framework/blazor.web.js` answered 404 and no circuit started. The Dockerfile
+asserts the file exists after publish; before raising the pin, build it and check that assertion.
+
 
 **0. A form must never post to its own Razor page route.** Since .NET 8 a component route answers
 `POST` as well — that is how static form handling works — so a minimal-API handler mapped onto the

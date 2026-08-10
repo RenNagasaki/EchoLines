@@ -171,6 +171,13 @@
               "critical": true
             },
             {
+              "id": "adm-interactive",
+              "text": "The page actually reacts: ticking a checkbox enables the Release and Turn down buttons",
+              "hint": "If nothing reacts anywhere, the Blazor circuit is not running — check that /_framework/blazor.web.js answers 200 and that the reverse proxy forwards WebSockets to /_blazor. A bar along the bottom of the page reports a lost connection.",
+              "new": true,
+              "critical": true
+            },
+            {
               "id": "adm-bulk",
               "text": "Multi-select works and the selection resets when a filter changes",
               "new": true
