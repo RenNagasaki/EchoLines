@@ -57,6 +57,11 @@ mirror-to-github:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_TAG
   script:
+    # A fresh mirror clone, NOT the job's own working copy. GitLab checks out shallow and in detached
+    # HEAD: there is no local branch for `--all` to push, and a shallow clone is refused by the remote
+    # with "shallow update not allowed". This clone has every branch and tag as a real ref.
+    - git clone --mirror "$CI_REPOSITORY_URL" repo.git
+    - cd repo.git
     # Target path is hardcoded — the GitHub repo lives under RenNagasaki, but ${GITHUB_USER} is the CI
     # auth identity and may differ. Using ${GITHUB_USER} on both sides routed the push to the wrong
     # repo and triggered 403s on Echokraut.
