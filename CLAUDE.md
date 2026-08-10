@@ -55,12 +55,15 @@ Echolines.Tests/          xUnit, in-memory SQLite
 
 ## The six things that are easy to get wrong
 
-**-1. The SDK image tag in the Dockerfile is pinned on purpose.** The floating `sdk:10.0` moved to
-10.0.3xx and produced a publish output with no Blazor framework assets: no `wwwroot/_framework`, and
-not one `_framework` route in the static-web-assets manifest (10 endpoints instead of 30). Same
-source, same commands — only the SDK differed. The admin UI then rendered perfectly and responded to
-nothing, because `/_framework/blazor.web.js` answered 404 and no circuit started. The Dockerfile
-asserts the file exists after publish; before raising the pin, build it and check that assertion.
+**-1. The Dockerfile must not publish with `--no-restore`.** `blazor.web.js` is not part of the SDK:
+it ships in the `Microsoft.AspNetCore.App.Internal.Assets` NuGet package. The restore that precedes
+`COPY . .` runs when only the `.csproj` files exist, and a project with no `.razor` files in it is
+not a Blazor project as far as the SDK is concerned — so that package never enters the dependency
+graph. `--no-restore` on the publish then means it never can, and the image ships a `wwwroot` with no
+`_framework` in it. Nothing warns; the admin UI renders perfectly and responds to nothing, because
+the script that starts the circuit answers 404. It cannot be reproduced on a machine whose NuGet
+cache already holds the package, which is every developer machine — only a cold cache shows it.
+The Dockerfile asserts the file exists after publish, so this fails the build rather than the user.
 
 
 **0. A form must never post to its own Razor page route.** Since .NET 8 a component route answers
