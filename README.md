@@ -1,93 +1,104 @@
 # Echolines
 
+Echolines collects FINAL FANTASY XIV dialogue lines reported by Echokraut installations and
+keeps them in one place, in all four game languages.
 
+Echokraut extracts dialogue from the game's own data files, but that extraction is never quite
+complete: speakers that cannot be resolved, content added by a patch, sheet families nobody has
+looked at yet. Echolines closes that gap from the other end — every line a player actually sees
+is reported once, and what the extraction does not know shows up here.
 
-## Getting started
+Three things are sent per line: the text, its language, and which NPC speaks it. The player's
+character name is replaced by a placeholder before sending. Nothing about the player is
+transmitted or stored: no character name, no world, no account, no play time, no file paths.
+Reporting is on by default and can be switched off in Echokraut under Settings → General.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+New lines land in a staging table first and are only promoted once three separate installations
+have reported them, so a single source cannot inject anything.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## API
 
-## Add your files
+Both endpoints are anonymous, always answer `200`, and are rate limited. `400` means the payload was
+broken or oversized, `429` means slow down — the client ignores both and tries again later. Neither
+ever surfaces as a message in game.
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+### `POST /v1/lines` — the live path
+
+A player saw a dialogue line. The client buffers and sends roughly every 60 seconds or every 50 lines.
+
+```jsonc
+{
+  "installId": "<guid>",          // random per installation, derived from nothing
+  "pluginVersion": "0.19.3.1",
+  "origin": "live",
+  "lines": [
+    { "lang": "de", "npc": "Alphinaud Leveilleur", "gender": "Male",
+      "race": "Elezen", "npcBaseId": 1000123,
+      "text": "Nun denn, <PLAYERFIRSTNAME>, ...",  // placeholder, NEVER the real name
+      "hash": "<slug>",
+      "source": "AddonTalk" }
+  ]
+}
+```
+
+### `POST /v1/lines/import` — the bulk path
+
+A plugin-side harvest submits one language's entire result, roughly 288 000 lines in chunks of up to
+1000. Same rules as the live path, its own rate budget, and without exception into quarantine: one
+sender cannot push anything public no matter how much it submits.
+
+```jsonc
+{
+  "installId": "<guid>",
+  "pluginVersion": "0.19.3.1",
+  "origin": "harvest",
+  "chunk": 7, "chunkCount": 288,   // for the client's own resumability; the server may ignore them
+  "lines": [ /* … up to 1000 … */ ]
+}
+```
+
+Notes for client authors:
+
+- **Send `X-Install-Id` as a header as well as in the body.** The rate limiter has to partition
+  before the body is read; without the header a request is limited by IP alone, which lumps
+  everyone behind one NAT together.
+- **The `hash` field is accepted but not trusted.** The server recomputes it from `text` and uses its
+  own value as the key. Send it anyway — a mismatch is logged and is a useful signal that the two
+  sides have drifted.
+- **The text must already be tokenised.** Replace the character name before sending, not after.
+
+## Admin UI
+
+`/admin`, behind a single operator account. Three jobs:
+
+- **Quarantine** — release or turn down entries by hand, below the three-installation threshold. This
+  matters most for the rarer languages, where three harvesting installations may never turn up.
+- **Insights** — "seen live but never harvested" is the harvest gap, and the point of the whole build.
+- **Drive import** — reads the old "one JSON file per line" Google Drive stock into the main table.
+
+The password is a PBKDF2 hash in `Admin__PasswordHash`. Generate one with:
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.example.org/echotools/echolines.git
-git branch -M main
-git push -uf origin main
+docker compose run --rm server dotnet Echolines.Server.dll hash-password
 ```
 
-## Integrate with your tools
+An empty hash refuses every login rather than allowing every login.
 
-* [Set up project integrations](https://gitlab.example.org/echotools/echolines/-/settings/integrations)
+## Running it
 
-## Collaborate with your team
+```
+cp .env.example .env      # set POSTGRES_PASSWORD and ADMIN_PASSWORD_HASH
+docker compose up -d
+```
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+The schema is migrated on startup.
 
-## Test and Deploy
+## Development
 
-Use the built-in continuous integration in GitLab.
+```
+.claude/verify.ps1        # build + tests, exits 0 when green
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+`Echolines.Tests` runs against in-memory SQLite rather than the InMemory provider, because
+`UNIQUE(pending_id, voter_key)` *is* the consensus rule and the InMemory provider ignores unique
+indexes entirely.

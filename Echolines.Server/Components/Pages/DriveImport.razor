@@ -1,0 +1,100 @@
+@page "/admin/import"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IDriveImportService Importer
+
+<PageTitle>Drive import — Echolines</PageTitle>
+
+<h1>Drive import</h1>
+
+<p class="hint">
+    Reads the old "one JSON file per line" Google Drive stock into the main table. This material is the
+    operator's own, so it skips quarantine. Select many <code>.json</code> files at once, or a single
+    <code>.zip</code> containing them.
+</p>
+
+<p class="hint">
+    The <em>file name</em> is authoritative, not the JSON body: the body serialised Gender, Race and
+    Language as bare numbers, so an enum that was reordered since would point at the wrong value today.
+    Only <code>Text</code> is taken from the body, and a line whose text does not reproduce the slug in
+    its own file name goes into the conflict list instead of being guessed at.
+</p>
+
+<InputFile OnChange="OnFiles" multiple accept=".json,.zip" disabled="@_busy" />
+
+@if (_busy)
+{
+    <p>Importing @_fileCount file(s)…</p>
+}
+
+@if (_report is not null)
+{
+    <div class="counts">
+        <div><strong>@_report.Imported</strong><span>imported</span></div>
+        <div><strong>@_report.AlreadyKnown</strong><span>already known</span></div>
+        <div><strong>@_report.Failed</strong><span>conflicts</span></div>
+    </div>
+
+    @if (_report.Conflicts.Count > 0)
+    {
+        <h2>Conflicts</h2>
+        <p class="hint">
+            Nothing was imported for these. A slug mismatch usually means the body still holds a real
+            character name that the file name had already replaced with a placeholder — which is
+            precisely what must not reach a public table.
+        </p>
+        <table>
+            <thead><tr><th>File</th><th>Reason</th></tr></thead>
+            <tbody>
+            @foreach (var conflict in _report.Conflicts.Take(ConflictsShown))
+            {
+                <tr><td>@conflict.FileName</td><td>@conflict.Reason</td></tr>
+            }
+            </tbody>
+        </table>
+        @if (_report.Conflicts.Count > ConflictsShown)
+        {
+            <p class="hint">…and @(_report.Conflicts.Count - ConflictsShown) more.</p>
+        }
+    }
+}
+
+@if (_error is not null)
+{
+    <p class="error">@_error</p>
+}
+
+@code {
+    private const int ConflictsShown = 200;
+
+    private DriveImportReport? _report;
+    private string? _error;
+    private bool _busy;
+    private int _fileCount;
+
+    private async Task OnFiles(InputFileChangeEventArgs e)
+    {
+        _busy = true;
+        _report = null;
+        _error = null;
+
+        try
+        {
+            await using var bundle = await DriveUploadReader.ReadAsync(
+                e.GetMultipleFiles(DriveUploadReader.MaxFiles));
+
+            _fileCount = bundle.Items.Count;
+            _report = await Importer.ImportAsync(bundle.Items);
+        }
+        catch (Exception ex)
+        {
+            // Whatever went wrong — an oversized archive, a corrupt zip, a dropped connection — belongs
+            // on the page, not in a 500 that loses the operator's whole selection.
+            _error = $"Import failed: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

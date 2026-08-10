@@ -1,0 +1,103 @@
+# Echolines
+
+ASP.NET Core server (net10.0) behind Echokraut's community line database. The plan it implements is
+`central-line-database.md` in this repo — read that first for the *why*; this file covers the *what*.
+
+## Build, test, verify
+
+- **One check command: `.claude/verify.ps1`** (build + tests, `exit 0` when green).
+- The system `dotnet` is SDK 9 and cannot target net10.0. Always use `~/.dotnet/dotnet.exe`.
+  For `dotnet-ef`, put `~/.dotnet` **first** on `PATH` — the tool resolves whichever `dotnet` it finds.
+- **`NuGet.config` in the repo root is load-bearing.** The machine has a private company feed
+  configured globally that answers `401`; the file clears the source list down to nuget.org. Restore
+  fails without it, in the container too.
+- **SonarQube project key: `Echolines`** (same as the repo name; in GitLab it is the CI/CD variable
+  `SONAR_PROJECT_KEY=Echolines`, alongside the group-level `SONAR_HOST_URL` and `SONAR_TOKEN`).
+  Exclusion: `**/Migrations/**` — the migration files are generated, and their findings are noise
+  nobody can act on without breaking the migration.
+  Coverage exclusions: `**/*.razor,**/Program.cs,**/Migrations/**` — markup, host wiring and
+  generated code. Every file that holds a decision stays measured (currently 88 %).
+  **Run the scan from PowerShell, not Git Bash**: bash mangles `/key:` and `/d:` into paths and the
+  scanner rejects them as unknown arguments. Coverage has to be collected *between* begin and end,
+  or the quality gate fails on `new_coverage` alone:
+  ```powershell
+  $env:PATH = "C:\Users\the maintainer\.dotnet;C:\Users\the maintainer\.dotnet\tools;$env:PATH"
+  dotnet-sonarscanner begin /key:Echolines /d:sonar.host.url=https://sonarqube.example.org `
+    /d:sonar.token=$SONAR_TOKEN /d:sonar.exclusions=**/Migrations/** `
+    /d:sonar.coverage.exclusions="**/*.razor,**/Program.cs,**/Migrations/**" `
+    /d:sonar.cs.opencover.reportsPaths=TestResults/**/coverage.opencover.xml
+  dotnet build Echolines.sln
+  dotnet test Echolines.sln --no-build --collect:"XPlat Code Coverage;Format=opencover" --results-directory TestResults
+  dotnet-sonarscanner end /d:sonar.token=$SONAR_TOKEN
+  ```
+
+## Layout
+
+```
+Echolines.Server/
+  Program.cs              host wiring; also the `hash-password` one-shot command
+  Data/                   EcholinesDbContext, LineLimits, Entities/{Line,PendingLine,PendingVote}
+  Models/SubmitRequest    the wire format of both endpoints
+  Services/               LineKey, LineIngestService, LinePromotion, LineReviewService,
+                          DriveImportService, RateLimitPolicies, IngestOptions
+  Endpoints/              POST /v1/lines, POST /v1/lines/import
+  Admin/                  AdminOptions, AdminPasswordHasher, AdminEndpoints (login/logout)
+  Components/             Blazor Server admin UI (Quarantine, Insights, DriveImport, Login)
+Echolines.Tests/          xUnit, in-memory SQLite
+```
+
+## The four things that are easy to get wrong
+
+**1. `LineKey` must not use `Path.GetInvalidFileNameChars()`.** The key is the same string as
+Echokraut's WAV file name and `*.ekpack` entry, produced by `TalkTextHelper.VoiceMessageToFileName`.
+That plugin function calls the framework API, which returns 41 characters on Windows and two on
+Linux. The plugin runs on Windows; this server runs in a Linux container. The Windows set is
+hardcoded in `LineKey`, and `LineKeyTests` guards it. A colon is common in FFXIV dialogue, so getting
+this wrong would silently split real lines into two entries.
+
+**2. "Already known ⇒ do nothing" is wrong.** A line promoted by three harvests would keep
+`SeenLive = false` forever even after players met it, and the Insights page would report a harvest gap
+that closed months ago. `LineIngestService.UpdateOrigin` catches the flags up on a line that already
+exists. `OriginTests` covers both directions.
+
+**3. The normal path must stay a pure read.** Almost every reported line is one everybody already
+knows. `last_seen_utc` is therefore only advanced once `IngestOptions.LastSeenResolution` (a day) has
+passed, so an unchanged report writes nothing at all.
+
+**4. Nothing is ever deleted from `pending_lines`.** Entries that never reach three votes are the
+interesting material. `state` (`pending | rejected | promoted`) is the only way an entry leaves the
+work list — a deleted row is simply re-created by the next client that reports the line. The table
+therefore outgrows `lines`, which is why every view is paginated and indexed from day one.
+
+## Design decisions worth not re-deriving
+
+- **The `hash` field is recomputed server-side, not trusted.** It is a deterministic slug, not a
+  digest, so the server can produce it from the text. A client sending a wrong hash would otherwise
+  split one line into arbitrarily many keys. The client's value is compared and a mismatch counted as
+  a health signal.
+- **Origin is decided by the endpoint, never by the payload's `origin` field.** A client claiming
+  `harvest` on the live endpoint would corrupt the one distinction the Insights page rests on.
+- **`installId` is only accepted as a non-empty GUID.** Free text there would turn the vote key into a
+  place a character name could land.
+- **Rate limiting partitions on the `X-Install-Id` header**, because the limiter runs before the body
+  is read. Falls back to IP alone. Client authors must send the header as well as the body field.
+- **Tests use SQLite, not the InMemory provider.** `UNIQUE(pending_id, voter_key)` *is* the consensus
+  rule and InMemory ignores unique indexes — the suite would certify the bug it exists to catch.
+- **`Database:Provider=none`** lets a host register its own EF provider; the test factory uses it,
+  because two providers in one service collection is an error EF will not guess its way out of.
+- **An empty `Admin:PasswordHash` refuses every login**, never allows every login.
+
+## State of the plan
+
+Implemented here: phases 0, 1, 2, 4, 5, 6 of `central-line-database.md`.
+
+**Phases 3, 3b and 7 are client-side and live in the Echokraut repo**, not here:
+
+- **3** — `ILineSubmissionService`, local suppression set, batching, `installId`, the opt-out switch in
+  both the first-time wizard and Settings → General, and the changelog entry.
+- **3b** — the harvest triggering the bulk import, chunked, resumable per language.
+- **7** — removing the dead `UploadVoiceLine` / `DriveUploadService` path (`DriveLinkHelper` and the
+  download side stay).
+
+The call site for reporting is `VoiceMessageProcessor.cs:187` (step 3.5), **not** `LogVoiceClip` —
+that sits behind four early returns, two of which fire in None mode.

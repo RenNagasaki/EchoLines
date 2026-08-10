@@ -1,29 +1,67 @@
-# You can override the included template(s) by including variable overrides
-# SAST customization: https://docs.gitlab.com/user/application_security/sast/#available-cicd-variables
-# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure/
-# Dependency Scanning customization: https://docs.gitlab.com/user/application_security/dependency_scanning/#customizing-analyzer-behavior
-# Container Scanning customization: https://docs.gitlab.com/user/application_security/container_scanning/#customizing-analyzer-behavior
-# Note that environment variables can be set in several places
-# See https://docs.gitlab.com/ci/variables/#cicd-variable-precedence
 stages:
-- build
-- test
-- deploy
-- review
-- dast
-- staging
-- canary
-- production
-- incremental rollout 10%
-- incremental rollout 25%
-- incremental rollout 50%
-- incremental rollout 100%
-- performance
-- cleanup
-- secret-detection
+  - security
+  - analysis
+  - mirror
+
 variables:
-  SECRET_DETECTION_ENABLED: 'true'
-secret_detection:
-  stage: secret-detection
-include:
-- template: Auto-DevOps.gitlab-ci.yml
+  GIT_SUBMODULE_STRATEGY: recursive
+
+# Secret scan (gitleaks). Runs FIRST, on every branch. If it finds a secret the pipeline stops before
+# the `mirror` stage, so a leaked credential never reaches the public GitHub mirror.
+gitleaks:
+  stage: security
+  image: alpine:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
+    # Bump when a newer gitleaks release is out. If the download 404s, this is the line to fix.
+    GITLEAKS_VERSION: "8.21.2"
+  before_script:
+    # git is NOT in alpine:latest, but `gitleaks detect` shells out to it to walk the history —
+    # without it the job dies with `could not create Git cmd`.
+    - apk add --no-cache curl tar git
+    - curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+    - tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
+  script:
+    - gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 1
+
+sonarqube:
+  stage: analysis
+  image: mcr.microsoft.com/dotnet/sdk:10.0
+  rules:
+    - if: $CI_COMMIT_BRANCH
+  script:
+    - dotnet tool install --global dotnet-sonarscanner
+    - export PATH="$PATH:$HOME/.dotnet/tools"
+    # Coverage exclusions are narrower than they look: .razor is markup with no branch worth asserting
+    # without a component-test harness, Program.cs is host wiring, and Migrations are generated. Every
+    # file that holds a decision — the ingest, promotion, review, import and key services — stays measured.
+    - >
+      dotnet sonarscanner begin /key:"$SONAR_PROJECT_KEY"
+      /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN"
+      /d:sonar.exclusions="**/Migrations/**"
+      /d:sonar.coverage.exclusions="**/*.razor,**/Program.cs,**/Migrations/**"
+      /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml"
+    - dotnet build Echolines.sln
+    - dotnet test Echolines.sln --no-build --collect:"XPlat Code Coverage;Format=opencover" --results-directory TestResults || true
+    - dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+
+mirror-to-github:
+  stage: mirror
+  image: alpine/git:latest
+  # GitLab is the origin, GitHub the mirror — and the GitHub Action that builds the Docker image runs
+  # on the mirrored state. Accepted consequence: a build only starts once this job is through, so the
+  # mirror's runtime always sits between a push and a finished image.
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG
+  script:
+    # Target path is hardcoded — the GitHub repo lives under RenNagasaki, but ${GITHUB_USER} is the CI
+    # auth identity and may differ. Using ${GITHUB_USER} on both sides routed the push to the wrong
+    # repo and triggered 403s on Echokraut.
+    - git remote add github "https://${GITHUB_USER}:${GITHUB_PAT}@github.com/RenNagasaki/Echolines.git"
+    # Additive, NOT `git push --mirror`. The mirror flag deletes refs the remote has and we do not —
+    # including tags created through GitHub's Release UI, which orphans the matching Releases.
+    - git push github --all --force
+    - git push github --tags

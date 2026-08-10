@@ -1,0 +1,34 @@
+# Reference deployment. Postgres in its own container with a volume, credentials from the
+# environment — never baked into the image.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: echolines
+      POSTGRES_USER: echolines
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - echolines-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U echolines"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    image: ghcr.io/rennagasaki/echolines:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: "Host=db;Database=echolines;Username=echolines;Password=${POSTGRES_PASSWORD}"
+      # Password hash for the single operator account, see Admin/AdminAuth. Generate with:
+      #   dotnet run --project Echolines.Server -- hash-password
+      Admin__PasswordHash: ${ADMIN_PASSWORD_HASH:?set ADMIN_PASSWORD_HASH in .env}
+    ports:
+      - "8080:8080"
+
+volumes:
+  echolines-data:
