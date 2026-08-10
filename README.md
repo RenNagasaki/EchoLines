@@ -102,3 +102,10 @@ The schema is migrated on startup.
 `Echolines.Tests` runs against in-memory SQLite rather than the InMemory provider, because
 `UNIQUE(pending_id, voter_key)` *is* the consensus rule and the InMemory provider ignores unique
 indexes entirely.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE.md), the same as Echokraut and the other Echotools
+projects. AGPL rather than GPL is the right fit here for a reason worth stating: this is server
+software people reach over a network, and section 13 is what keeps a hosted copy from becoming a
+closed fork of the community's own data pipeline.

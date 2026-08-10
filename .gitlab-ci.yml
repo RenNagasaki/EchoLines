@@ -37,8 +37,10 @@ sonarqube:
     # Coverage exclusions are narrower than they look: .razor is markup with no branch worth asserting
     # without a component-test harness, Program.cs is host wiring, and Migrations are generated. Every
     # file that holds a decision — the ingest, promotion, review, import and key services — stays measured.
+    # Project key hardcoded, like the GitHub mirror target below: it is not a secret, it never differs
+    # between branches, and a CI/CD variable for it is one more thing to forget when the repo is cloned.
     - >
-      dotnet sonarscanner begin /key:"$SONAR_PROJECT_KEY"
+      dotnet sonarscanner begin /key:"Echolines"
       /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN"
       /d:sonar.exclusions="**/Migrations/**"
       /d:sonar.coverage.exclusions="**/*.razor,**/Program.cs,**/Migrations/**"

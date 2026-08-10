@@ -11,8 +11,9 @@ ASP.NET Core server (net10.0) behind Echokraut's community line database. The pl
 - **`NuGet.config` in the repo root is load-bearing.** The machine has a private company feed
   configured globally that answers `401`; the file clears the source list down to nuget.org. Restore
   fails without it, in the container too.
-- **SonarQube project key: `Echolines`** (same as the repo name; in GitLab it is the CI/CD variable
-  `SONAR_PROJECT_KEY=Echolines`, alongside the group-level `SONAR_HOST_URL` and `SONAR_TOKEN`).
+- **SonarQube project key: `Echolines`** (same as the repo name). **Hardcoded in `.gitlab-ci.yml`**,
+  not a CI/CD variable — it is not a secret and never varies, and a variable for it is one more thing
+  to forget. Only `SONAR_HOST_URL` and `SONAR_TOKEN` come from the group-level variables.
   Exclusion: `**/Migrations/**` — the migration files are generated, and their findings are noise
   nobody can act on without breaking the migration.
   Coverage exclusions: `**/*.razor,**/Program.cs,**/Migrations/**` — markup, host wiring and
