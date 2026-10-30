@@ -5,7 +5,7 @@ ASP.NET Core server (net10.0) behind Echokraut's community line database. The pl
 
 ## Build, test, verify
 
-- **One check command: `.claude/verify.ps1`** (build + tests, `exit 0` when green).
+- **One check command: `node .claude/verify.js`** (build + tests, `exit 0` when green).
 - The system `dotnet` is SDK 9 and cannot target net10.0. Always use `~/.dotnet/dotnet.exe`.
   For `dotnet-ef`, put `~/.dotnet` **first** on `PATH` — the tool resolves whichever `dotnet` it finds.
 - **`NuGet.config` in the repo root is load-bearing.** The machine has a private company feed
@@ -50,6 +50,8 @@ Echolines.Server/
   Endpoints/              POST /v1/lines, POST /v1/lines/import
   Admin/                  AdminOptions, AdminPasswordHasher, AdminEndpoints (login/logout)
   Components/             Blazor Server admin UI (Quarantine, Insights, DriveImport, Login)
+                          Quarantine "Release all N": two-step confirm, releases the whole
+                          current filter via LineReviewService.ApproveAllAsync
 Echolines.Tests/          xUnit, in-memory SQLite
 ```
 
@@ -124,6 +126,11 @@ therefore outgrows `lines`, which is why every view is paginated and indexed fro
   behind a TLS-terminating proxy, or every client shares one rate-limit bucket and the admin cookie
   never gets its `Secure` flag (`CookieSecurePolicy.SameAsRequest` sees plain HTTP). Both failure
   modes are silent; `ReverseProxyTests` pins both directions.
+- **"Release all" works in id-keyset batches of 1000** (`ApproveAllAsync`), clearing the change
+  tracker after each. The admin DbContext lives as long as the Blazor circuit, so one big load would
+  keep a six-figure quarantine tracked; "take the first N still pending" instead of a keyset would
+  loop forever on an entry that does not move. Page view and release-all share one `Matching`
+  filter so the confirmed count and the released set cannot disagree. Pending state only, always.
 
 ## State of the plan
 

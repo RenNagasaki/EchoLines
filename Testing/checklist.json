@@ -190,6 +190,12 @@
               "new": true
             },
             {
+              "id": "adm-release-all",
+              "text": "\"Release all N\" asks for confirmation first, then releases every pending entry in the current filter, not just the visible page",
+              "hint": "Set a filter (e.g. one language), press Release all, confirm. The count in the question must match the filter, entries outside it must stay pending, and the button must not appear in the Rejected or Promoted view. Changing a filter while the question is open must withdraw it.",
+              "new": true
+            },
+            {
               "id": "adm-filters",
               "text": "Language, NPC, text and vote-count filters all narrow the list correctly",
               "new": true

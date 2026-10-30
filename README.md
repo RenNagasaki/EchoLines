@@ -180,7 +180,7 @@ established the page shows a bar along the bottom saying the connection was lost
 ## Development
 
 ```
-.claude/verify.ps1        # build + tests, exits 0 when green
+node .claude/verify.js    # build + tests, exits 0 when green
 ```
 
 `Echolines.Tests` runs against in-memory SQLite rather than the InMemory provider, because

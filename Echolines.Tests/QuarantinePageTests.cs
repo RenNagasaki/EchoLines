@@ -26,6 +26,7 @@ public class QuarantinePageTests : TestContext
 
         public List<int> Approved { get; } = [];
         public List<int> Rejected { get; } = [];
+        public List<PendingFilter> ApprovedAll { get; } = [];
 
         public Task<Page<PendingLine>> QueryPendingAsync(PendingFilter filter, CancellationToken ct = default) =>
             Task.FromResult(new Page<PendingLine>(Entries, Entries.Count, 0, 50));
@@ -40,6 +41,13 @@ public class QuarantinePageTests : TestContext
         {
             Approved.AddRange(ids);
             return Task.FromResult(ids.Count);
+        }
+
+        public Task<int> ApproveAllAsync(PendingFilter filter, Action<int>? progress = null, CancellationToken ct = default)
+        {
+            ApprovedAll.Add(filter);
+            progress?.Invoke(Entries.Count);
+            return Task.FromResult(Entries.Count);
         }
 
         public Task<int> RejectAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default)
@@ -64,6 +72,9 @@ public class QuarantinePageTests : TestContext
 
     private static IElement Button(IRenderedComponent<Quarantine> page, string label) =>
         page.FindAll("button").First(b => b.TextContent.Trim() == label);
+
+    private static bool HasButton(IRenderedComponent<Quarantine> page, string label) =>
+        page.FindAll("button").Any(b => b.TextContent.Trim() == label);
 
     [Fact]
     public void Ticking_one_row_enables_the_action_buttons()
@@ -145,5 +156,65 @@ public class QuarantinePageTests : TestContext
 
         Assert.True(RowBoxes(page)[0].HasAttribute("checked"));
         Assert.False(RowBoxes(page)[1].HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void Release_all_asks_first_and_does_nothing_until_confirmed()
+    {
+        var review = Arrange();
+        var page = Render<Quarantine>();
+
+        Button(page, "Release all 2").Click();
+
+        Assert.Empty(review.ApprovedAll);
+        Assert.Contains("Release all 2 entries in this filter?", page.Markup);
+
+        Button(page, "Yes, release all").Click();
+
+        var filter = Assert.Single(review.ApprovedAll);
+        Assert.Equal(PendingState.Pending, filter.State);
+        Assert.Contains("2 released.", page.Markup);
+        Assert.False(HasButton(page, "Yes, release all"));
+    }
+
+    [Fact]
+    public void Cancelling_release_all_releases_nothing()
+    {
+        var review = Arrange();
+        var page = Render<Quarantine>();
+
+        Button(page, "Release all 2").Click();
+        Button(page, "Cancel").Click();
+
+        Assert.Empty(review.ApprovedAll);
+        Assert.True(HasButton(page, "Release all 2"));
+    }
+
+    [Fact]
+    public void A_filter_change_withdraws_a_pending_release_all_confirmation()
+    {
+        // The count in the question belongs to the old filter; confirming it under a new one would
+        // release a set the operator never saw the size of.
+        var review = Arrange();
+        var page = Render<Quarantine>();
+
+        Button(page, "Release all 2").Click();
+        page.Find("input[placeholder=NPC]").Input("Alisaie");
+
+        Assert.False(HasButton(page, "Yes, release all"));
+        Assert.Empty(review.ApprovedAll);
+    }
+
+    [Fact]
+    public void Release_all_passes_the_current_filter_to_the_service()
+    {
+        var review = Arrange();
+        var page = Render<Quarantine>();
+
+        page.Find("input[placeholder=NPC]").Input("Alisaie");
+        Button(page, "Release all 2").Click();
+        Button(page, "Yes, release all").Click();
+
+        Assert.Equal("Alisaie", Assert.Single(review.ApprovedAll).Npc);
     }
 }

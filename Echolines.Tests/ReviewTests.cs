@@ -160,4 +160,97 @@ public class ReviewTests
 
         Assert.Equal(25, seen.Count);
     }
+
+    [Fact]
+    public async Task Release_all_moves_every_pending_entry_across_more_than_one_batch()
+    {
+        using var h = new IngestTestHarness();
+        var total = LineReviewService.ApproveAllBatchSize * 2 + 500;
+
+        for (var start = 0; start < total; start += 1000)
+            await h.SubmitLive(IngestTestHarness.InstallA,
+                [.. Enumerable.Range(start, Math.Min(1000, total - start)).Select(i => IngestTestHarness.Line($"Line number {i}."))]);
+
+        var reported = new List<int>();
+        await using (var db = h.NewContext())
+            Assert.Equal(total, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter(), reported.Add));
+
+        Assert.Equal([LineReviewService.ApproveAllBatchSize, LineReviewService.ApproveAllBatchSize * 2, total], reported);
+
+        await using var check = h.NewContext();
+        Assert.Equal(total, await check.Lines.CountAsync());
+        Assert.False(await check.PendingLines.AnyAsync(p => p.State != PendingState.Promoted));
+        Assert.True(await check.Lines.AllAsync(l => l.SeenLive && l.SourceCount == 1));
+    }
+
+    [Fact]
+    public async Task Release_all_only_touches_what_the_filter_matches()
+    {
+        using var h = new IngestTestHarness();
+        await h.SubmitLive(IngestTestHarness.InstallA,
+            IngestTestHarness.Line("English one."),
+            IngestTestHarness.Line("English two."),
+            IngestTestHarness.Line("Deutsch eins.", lang: "de"));
+
+        await using (var db = h.NewContext())
+            Assert.Equal(2, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter { Lang = "en" }));
+
+        await using var check = h.NewContext();
+        Assert.All(await check.Lines.ToListAsync(), l => Assert.Equal("en", l.Lang));
+        Assert.Equal(PendingState.Pending, (await check.PendingLines.SingleAsync(p => p.Lang == "de")).State);
+    }
+
+    [Fact]
+    public async Task Release_all_leaves_turned_down_entries_alone_even_from_the_rejected_view()
+    {
+        using var h = new IngestTestHarness();
+        await h.SubmitLive(IngestTestHarness.InstallA,
+            IngestTestHarness.Line("Keep me out."),
+            IngestTestHarness.Line("Let me in."));
+
+        await using (var db = h.NewContext())
+        {
+            var rejected = (await db.PendingLines.SingleAsync(p => p.Text == "Keep me out.")).Id;
+            await new LineReviewService(db, h.Clock).RejectAsync([rejected]);
+        }
+
+        // The page passes whatever state it is showing; the service must still only release pending ones.
+        await using (var db = h.NewContext())
+            Assert.Equal(1, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter { State = PendingState.Rejected }));
+
+        await using var check = h.NewContext();
+        Assert.Equal("Let me in.", (await check.Lines.SingleAsync()).Text);
+        Assert.Equal(PendingState.Rejected, (await check.PendingLines.SingleAsync(p => p.Text == "Keep me out.")).State);
+    }
+
+    [Fact]
+    public async Task Release_all_merges_into_lines_the_Drive_import_already_holds()
+    {
+        using var h = new IngestTestHarness();
+        var submitted = IngestTestHarness.Line();
+        await h.SubmitLive(IngestTestHarness.InstallA, submitted);
+
+        await using (var db = h.NewContext())
+        {
+            db.Lines.Add(new Line
+            {
+                Lang = "en",
+                NpcName = "Alphinaud Leveilleur",
+                Text = submitted.Text!,
+                TextHash = LineKey.FromText(submitted.Text!),
+                FirstSeenUtc = h.Clock.GetUtcNow().UtcDateTime,
+                LastSeenUtc = h.Clock.GetUtcNow().UtcDateTime,
+                OriginOperator = true,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = h.NewContext())
+            Assert.Equal(1, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter()));
+
+        await using var check = h.NewContext();
+        var line = await check.Lines.SingleAsync();
+        Assert.True(line.SeenLive);
+        Assert.True(line.OriginOperator);
+    }
 }

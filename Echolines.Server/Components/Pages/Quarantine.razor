@@ -54,6 +54,19 @@ else
         <span>@_selected.Count selected of @_page.Total in this filter</span>
         <button disabled="@(_selected.Count == 0 || _busy)" @onclick="Approve">Release</button>
         <button disabled="@(_selected.Count == 0 || _busy)" @onclick="Reject">Turn down</button>
+        @if (_state == PendingState.Pending)
+        {
+            @if (_confirmAll)
+            {
+                <span class="error">Release all @_page.Total.ToString("N0") entries in this filter? This cannot be undone.</span>
+                <button disabled="@_busy" @onclick="ApproveAll">Yes, release all</button>
+                <button disabled="@_busy" @onclick="CancelApproveAll">Cancel</button>
+            }
+            else
+            {
+                <button disabled="@(_page.Total == 0 || _busy)" @onclick="AskApproveAll">Release all @_page.Total.ToString("N0")</button>
+            }
+        }
         @if (_message is not null)
         {
             <span class="ok">@_message</span>
@@ -114,6 +127,7 @@ else
     private PendingSort _sort = PendingSort.NewestFirst;
     private int _pageIndex;
     private bool _busy;
+    private bool _confirmAll;
     private string? _message;
 
     protected override Task OnInitializedAsync() => Load();
@@ -121,19 +135,21 @@ else
     private bool AllOnPageSelected =>
         _page is { Items.Count: > 0 } && _page.Items.All(i => _selected.Contains(i.Id));
 
+    private PendingFilter CurrentFilter() => new()
+    {
+        State = _state,
+        Lang = string.IsNullOrWhiteSpace(_lang) ? null : _lang,
+        Npc = _npc,
+        Text = _text,
+        MinVotes = _minVotes,
+        Sort = _sort,
+        PageIndex = _pageIndex,
+        PageSize = PageSize,
+    };
+
     private async Task Load()
     {
-        _page = await Review.QueryPendingAsync(new PendingFilter
-        {
-            State = _state,
-            Lang = string.IsNullOrWhiteSpace(_lang) ? null : _lang,
-            Npc = _npc,
-            Text = _text,
-            MinVotes = _minVotes,
-            Sort = _sort,
-            PageIndex = _pageIndex,
-            PageSize = PageSize,
-        });
+        _page = await Review.QueryPendingAsync(CurrentFilter());
     }
 
     private async Task Reload()
@@ -142,6 +158,7 @@ else
         // across a filter change is how you release something you never looked at.
         _pageIndex = 0;
         _selected.Clear();
+        _confirmAll = false;
         await Load();
     }
 
@@ -170,6 +187,33 @@ else
     private Task Approve() => Act(Review.ApproveAsync, "released");
 
     private Task Reject() => Act(Review.RejectAsync, "turned down");
+
+    // Two steps on purpose: one stray click must not publish a six-figure quarantine.
+    private void AskApproveAll() => _confirmAll = true;
+
+    private void CancelApproveAll() => _confirmAll = false;
+
+    private async Task ApproveAll()
+    {
+        _busy = true;
+        _confirmAll = false;
+        try
+        {
+            var count = await Review.ApproveAllAsync(CurrentFilter(), done =>
+            {
+                _message = $"{done:N0} released so far…";
+                StateHasChanged();
+            });
+            _message = $"{count:N0} released.";
+            _selected.Clear();
+            _pageIndex = 0;
+            await Load();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     private async Task Act(Func<IReadOnlyCollection<int>, CancellationToken, Task<int>> action, string verb)
     {
