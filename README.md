@@ -85,24 +85,27 @@ Notes for client authors:
 The password is a PBKDF2 hash in `Admin__PasswordHash`. Generate one with:
 
 ```
-docker run --rm -it ghcr.io/rennagasaki/echolines:latest hash-password
+docker build -t echolines .
+docker run --rm -it echolines hash-password
 ```
 
 An empty hash refuses every login rather than allowing every login.
 
 ## Running it
 
-The image is on GHCR, so no clone is needed — take `docker-compose.yml` and `.env.example` from this
-repository, put them in a directory together, and fill in the `.env`.
+There is no published image: compose builds it from this repository. Clone it, copy `.env.example`
+to `.env` and fill it in.
 
 ```
-curl -O https://raw.githubusercontent.com/RenNagasaki/Echolines/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/RenNagasaki/Echolines/main/.env.example
+git clone https://github.com/RenNagasaki/Echolines.git
+cd Echolines
+cp .env.example .env
 
 # The operator password hash. Generate it with a plain `docker run`, not through compose:
 # the compose service declares ADMIN_PASSWORD_HASH as required, so it refuses to start any
 # command — including this one — until the value it is meant to produce already exists.
-docker run --rm -it ghcr.io/rennagasaki/echolines:latest hash-password
+docker compose build server
+docker run --rm -it echolines hash-password
 
 # paste the resulting pbkdf2$… string into ADMIN_PASSWORD_HASH, set POSTGRES_PASSWORD, then:
 docker compose up -d

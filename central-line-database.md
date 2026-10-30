@@ -448,9 +448,11 @@ Monate später auf. Die Fälle, die einen Test verdienen:
 
 ### Bau und Auslieferung (entschieden, analog Echokraut)
 
-- **GitHub Action baut das Docker-Image.** Auslöser: Push auf den Hauptbranch und Tags. Image nach
-  GHCR (`ghcr.io/rennagasaki/echolines`), getaggt mit Commit-SHA **und** Release-Tag — ein
-  `latest`-only-Image macht Rückrollen unmöglich.
+- **GitLab CI baut das Docker-Image** (seit 2026-10-30, vorher GitHub Action → GHCR). Job
+  `build:image` (Kaniko) nach `registry.example.org/echotools/echolines`, getaggt mit Commit-SHA
+  und `latest` (main) bzw. Release-Tag — ein `latest`-only-Image macht Rückrollen unmöglich.
+  `deploy:cluster` stößt danach Renovate im Cluster-Repo an (Sofort-Deploy). Ein öffentliches Image
+  gibt es nicht mehr; Self-Hoster bauen per `docker compose` aus dem Quellcode.
 - **GitLab CI analog zu `Echokraut/.gitlab-ci.yml`**, dessen Aufbau übernommen wird:
   - Stages `security` → `analysis` → `mirror`
   - `gitleaks` (Secret-Scan, `alpine:latest`)
@@ -681,8 +683,8 @@ verdrahtet sie fest, aber die Entscheidung gehört auf die Plugin-Seite (Echokra
 - **`npc_base_id` wird mitgespeichert.**
 - **Repo-Name `echolines`.**
 - **Web-UI** mit manueller Freigabe, Massenimport der Drive-Dateien und Phase-4-Ansicht.
-- **Docker-Image über GitHub Action**, GitLab-CI mit GitHub-Spiegel analog Echokraut — Bau läuft
-  bewusst auf dem gespiegelten Stand, Spiegel-Verzögerung akzeptiert.
+- **Docker-Image über GitLab CI** (2026-10-30, ursprünglich GitHub Action auf dem Spiegel), GitHub
+  ist ein Snapshot-Spiegel analog Echokraut.
 - **Admin-Login: ein Betreiberkonto, Passwort-Hash aus einem Secret.** Kein OAuth.
 - **`pending_lines` wird nie verworfen** — keine Verfallsregel; dafür Pagination, Indizes und der
   `rejected`-Zustand als einzige Art, Einträge aus der Arbeitsliste zu bekommen.

@@ -79,7 +79,7 @@ sonarqube:
 # Tags:  main          → :<short-sha> and :latest   (the cluster pins latest@sha256)
 #        tag v1.2.3    → :<short-sha> and :v1.2.3    (latest stays where main put it)
 #        other branch  → built, not pushed
-# The public GHCR image for self-hosters is still built by the GitHub Action on the mirror.
+# There is no public image (GHCR build dropped 2026-10-30); self-hosters build from source via compose.
 #
 # `needs` instead of waiting for the whole analysis stage: a SonarQube outage (it sits in
 # DB_MIGRATION_NEEDED after every update) must not hold back a deploy.
@@ -148,7 +148,7 @@ mirror-to-github:
   # parentless commit — no development history. Every push replaces that commit.
   #
   # `needs: gitleaks` only: the secret scan is what must pass before anything reaches the public
-  # mirror. Tests and the image do not gate it, so the GHCR build on GitHub is not held up by them.
+  # mirror. Tests and the image do not gate it.
   #
   # Scope, so nobody expects more than this delivers:
   #   * Only `main` and tag pipelines mirror. Feature branches stay on GitLab; branches already on
