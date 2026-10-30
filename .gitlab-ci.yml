@@ -1,6 +1,9 @@
 stages:
   - security
+  - test
   - analysis
+  - image
+  - deploy
   - mirror
 
 variables:
@@ -13,6 +16,8 @@ gitleaks:
   image: alpine:latest
   rules:
     - if: $CI_COMMIT_BRANCH
+    # Tags too: mirror-to-github `needs` this job, and a tag pipeline without it is rejected outright.
+    - if: $CI_COMMIT_TAG
   variables:
     GIT_SUBMODULE_STRATEGY: none
     # Bump when a newer gitleaks release is out. If the download 404s, this is the line to fix.
@@ -25,6 +30,18 @@ gitleaks:
     - tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
   script:
     - gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 1
+
+# The gate in front of the image. sonarqube below runs the tests too, but with `|| true` (a red test
+# must not hide the analysis) — so it cannot be what stops a broken build from going live.
+test:
+  stage: test
+  image: mcr.microsoft.com/dotnet/sdk:10.0
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+  script:
+    - dotnet build Echolines.sln -c Release
+    - dotnet test Echolines.sln -c Release --no-build
 
 sonarqube:
   stage: analysis
@@ -55,26 +72,109 @@ sonarqube:
     - dotnet test Echolines.sln --no-build --collect:"XPlat Code Coverage;Format=opencover" --results-directory TestResults || true
     - dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
+# The image the cluster runs (registry.example.org/echotools/echolines). Kaniko, not docker-in-docker:
+# the runner is a Kubernetes executor, where dind needs a privileged runner and job and service share
+# no Docker socket — same as Ohrenzeuge and echoshell.
+#
+# Tags:  main          → :<short-sha> and :latest   (the cluster pins latest@sha256)
+#        tag v1.2.3    → :<short-sha> and :v1.2.3    (latest stays where main put it)
+#        other branch  → built, not pushed
+# The public GHCR image for self-hosters is still built by the GitHub Action on the mirror.
+#
+# `needs` instead of waiting for the whole analysis stage: a SonarQube outage (it sits in
+# DB_MIGRATION_NEEDED after every update) must not hold back a deploy.
+build:image:
+  stage: image
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]   # the image would start the executor directly; GitLab needs a shell
+  needs: ["gitleaks", "test"]
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
+  before_script:
+    # Kaniko reads credentials from a Docker config, there is no `docker login`.
+    - mkdir -p /kaniko/.docker
+    - |
+      AUTH=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')
+      printf '{"auths":{"%s":{"auth":"%s"}}}' "$CI_REGISTRY" "$AUTH" > /kaniko/.docker/config.json
+  script:
+    - |
+      if [ -n "$CI_COMMIT_TAG" ]; then
+        TARGET="--destination $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA --destination $CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
+      elif [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        TARGET="--destination $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA --destination $CI_REGISTRY_IMAGE:latest"
+      else
+        TARGET="--no-push"
+        echo "Neither the default branch nor a tag: building only."
+      fi
+    # Layer cache in the registry: the restore layer survives as long as the .csproj files do not change.
+    - /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+      --cache=true --cache-repo "$CI_REGISTRY_IMAGE/cache"
+      --label "org.opencontainers.image.source=$CI_PROJECT_URL"
+      --label "org.opencontainers.image.revision=$CI_COMMIT_SHA"
+      $TARGET
+
+# Deploys right away instead of waiting for the weekly Renovate run: the cluster repo
+# (private/<redacted>-cluster) pins `latest@sha256:…`; this starts its Renovate pipeline, Renovate merges
+# the new digest without an MR and ArgoCD rolls it out within minutes. Default branch only — a tag
+# does not move :latest.
+#
+# CI_JOB_TOKEN only works while private/<redacted>-cluster lists this project in its job token allowlist
+# (Settings > CI/CD > Job token permissions). Otherwise 403, and `curl -f` turns the job red instead of
+# swallowing it.
+deploy:cluster:
+  stage: deploy
+  image: curlimages/curl:8.11.1
+  needs: ["build:image"]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - curl -sf -o /dev/null -X POST
+      -F token=$CI_JOB_TOKEN
+      -F ref=main
+      "https://gitlab.example.org/api/v4/projects/private%2F<redacted>-cluster/trigger/pipeline"
+
 mirror-to-github:
   stage: mirror
   image: alpine/git:latest
-  # GitLab is the origin, GitHub the mirror — and the GitHub Action that builds the Docker image runs
-  # on the mirrored state. Accepted consequence: a build only starts once this job is through, so the
-  # mirror's runtime always sits between a push and a finished image.
+  # Snapshot mirror, as for Echokraut: GitHub only ever sees the CURRENT state of main as a single
+  # parentless commit — no development history. Every push replaces that commit.
+  #
+  # `needs: gitleaks` only: the secret scan is what must pass before anything reaches the public
+  # mirror. Tests and the image do not gate it, so the GHCR build on GitHub is not held up by them.
+  #
+  # Scope, so nobody expects more than this delivers:
+  #   * Only `main` and tag pipelines mirror. Feature branches stay on GitLab; branches already on
+  #     GitHub from the old full mirror are left alone (deleting them is a deliberate, manual act).
+  #   * Tags that already exist on GitHub still point at the OLD full history, which stays reachable
+  #     through them. This job makes future pushes history-free; it unpublishes nothing.
+  needs: ["gitleaks"]
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_TAG
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
   script:
-    # A fresh mirror clone, NOT the job's own working copy. GitLab checks out shallow and in detached
-    # HEAD: there is no local branch for `--all` to push, and a shallow clone is refused by the remote
-    # with "shallow update not allowed". This clone has every branch and tag as a real ref.
-    - git clone --mirror "$CI_REPOSITORY_URL" repo.git
-    - cd repo.git
+    - git config --global user.email "ci@example.org"
+    - git config --global user.name "Echolines CI"
+    # --orphan keeps the index, so committing right away reproduces the exact tree of this pipeline's
+    # commit with no parent.
+    - git checkout --orphan snapshot
+    - git commit -q -m "Echolines ${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     # Target path is hardcoded — the GitHub repo lives under RenNagasaki, but ${GITHUB_USER} is the CI
     # auth identity and may differ. Using ${GITHUB_USER} on both sides routed the push to the wrong
     # repo and triggered 403s on Echokraut.
     - git remote add github "https://${GITHUB_USER}:${GITHUB_PAT}@github.com/RenNagasaki/Echolines.git"
-    # Additive, NOT `git push --mirror`. The mirror flag deletes refs the remote has and we do not —
-    # including tags created through GitHub's Release UI, which orphans the matching Releases.
-    - git push github --all --force
-    - git push github --tags
+    # Force is inherent to the design: each snapshot is unrelated to the last.
+    - if [ -n "$CI_COMMIT_BRANCH" ]; then git push github snapshot:main --force; fi
+    # Tag pipelines: point the tag at the snapshot so a release never drags the full history back onto
+    # GitHub. NON-force: an existing GitHub tag (e.g. cut via the Release UI) is never silently
+    # overwritten — a collision is resolved by hand.
+    - if [ -n "$CI_COMMIT_TAG" ]; then git tag -f "$CI_COMMIT_TAG" && git push github "refs/tags/$CI_COMMIT_TAG"; fi
