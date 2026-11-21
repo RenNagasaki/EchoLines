@@ -1,9 +1,16 @@
+# Datenschutz-Gate vor dem GitHub-Mirror (Vorlage und Einrichtung: private/claude
+# › tools/ci/privacy-gate.gitlab-ci.yml).
+include:
+  - project: private/claude
+    file: tools/ci/privacy-gate.gitlab-ci.yml
+
 stages:
   - security
   - test
   - analysis
   - image
   - deploy
+  - privacy
   - mirror
 
 variables:
@@ -141,6 +148,15 @@ deploy:cluster:
       -F ref=main
       "https://gitlab.example.org/api/v4/projects/private%2F<redacted>-cluster/trigger/pipeline"
 
+# Datenschutz-Gate: laeuft genau dann, wenn gespiegelt wird (rules wie mirror-to-github),
+# und bricht den Mirror bei einem Verweis auf Person/Infrastruktur ab.
+privacy-gate:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG
+  variables:
+    PRIVACY_SCAN_MODE: tree
+
 mirror-to-github:
   stage: mirror
   image: alpine/git:latest
@@ -155,7 +171,7 @@ mirror-to-github:
   #     GitHub from the old full mirror are left alone (deleting them is a deliberate, manual act).
   #   * Tags that already exist on GitHub still point at the OLD full history, which stays reachable
   #     through them. This job makes future pushes history-free; it unpublishes nothing.
-  needs: ["gitleaks"]
+  needs: ["gitleaks", "privacy-gate"]
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_TAG
