@@ -410,7 +410,7 @@ Benutzer. Kein OAuth, keine Abhängigkeit von GitLabs Verfügbarkeit.
   `Models`/`Services`/`Migrations`/`Middleware`) — gleicher Autor, gleicher Stack.
 - **Datenbank: PostgreSQL** (entschieden). EF Core mit `Npgsql`; Migrationen wie im Nachbarprojekt.
   Datenbank als eigener Container, Volume für die Daten, Zugangsdaten aus Secrets.
-- **Repo-Name: `echolines`** (entschieden), unter `gitlab.example.org/echotools/echolines`,
+- **Repo-Name: `echolines`** (entschieden), unter `echotools/echolines` im privaten GitLab,
   GitHub-Spiegel `RenNagasaki/Echolines`.
 - **Eigene `Testing/checklist.json`** — Server-Komponenten ohne eigene Tag-Struktur hängen sonst als
   zusätzliche `component` an der Plugin-Checkliste (Regelwerk im übergeordneten `CLAUDE.md`).
@@ -456,7 +456,7 @@ Monate später auf. Die Fälle, die einen Test verdienen:
 ### Bau und Auslieferung (entschieden, analog Echokraut)
 
 - **GitLab CI baut das Docker-Image** (seit 2026-10-30, vorher GitHub Action → GHCR). Job
-  `build:image` (Kaniko) nach `registry.example.org/echotools/echolines`, getaggt mit Commit-SHA
+  `build:image` (Kaniko) in die private Registry (`echotools/echolines`), getaggt mit Commit-SHA
   und `latest` (main) bzw. Release-Tag — ein `latest`-only-Image macht Rückrollen unmöglich.
   `deploy:cluster` stößt danach Renovate im Cluster-Repo an (Sofort-Deploy). Ein öffentliches Image
   gibt es nicht mehr; Self-Hoster bauen per `docker compose` aus dem Quellcode.

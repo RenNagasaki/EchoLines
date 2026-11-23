@@ -27,9 +27,9 @@ ASP.NET Core server (net10.0) behind Echokraut's community line database. The pl
   scanner rejects them as unknown arguments. Coverage has to be collected *between* begin and end,
   or the quality gate fails on `new_coverage` alone:
   ```powershell
-  $env:PATH = "C:\Users\the maintainer\.dotnet;C:\Users\the maintainer\.dotnet\tools;$env:PATH"
+  $env:PATH = "$env:USERPROFILE\.dotnet;$env:USERPROFILE\.dotnet\tools;$env:PATH"
   dotnet-sonarscanner begin /key:echotools_echolines_752836cc-9f0e-42e8-a523-2af591d96d44 `
-    /d:sonar.host.url=https://sonarqube.example.org `
+    /d:sonar.host.url=$env:SONAR_HOST_URL `
     /d:sonar.token=$SONAR_TOKEN /d:sonar.exclusions=**/Migrations/** `
     /d:sonar.coverage.exclusions="**/*.razor,**/Program.cs,**/Migrations/**" `
     /d:sonar.cs.opencover.reportsPaths=TestResults/**/coverage.opencover.xml

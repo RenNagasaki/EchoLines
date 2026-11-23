@@ -52,6 +52,9 @@ test:
 
 sonarqube:
   stage: analysis
+  # Analysis is advisory: an outage of the SonarQube server must not hold back the
+  # privacy gate and the GitHub mirror (later stages are skipped after a failed job).
+  allow_failure: true
   image: mcr.microsoft.com/dotnet/sdk:10.0
   rules:
     - if: $CI_COMMIT_BRANCH
@@ -79,7 +82,7 @@ sonarqube:
     - dotnet test Echolines.sln --no-build --collect:"XPlat Code Coverage;Format=opencover" --results-directory TestResults || true
     - dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
-# The image the cluster runs (registry.example.org/echotools/echolines). Kaniko, not docker-in-docker:
+# The image the cluster runs (the private registry, project echotools/echolines). Kaniko, not docker-in-docker:
 # the runner is a Kubernetes executor, where dind needs a privileged runner and job and service share
 # no Docker socket — same as Ohrenzeuge and echoshell.
 #
@@ -127,11 +130,11 @@ build:image:
       $TARGET
 
 # Deploys right away instead of waiting for the weekly Renovate run: the cluster repo
-# (private/<redacted>-cluster) pins `latest@sha256:…`; this starts its Renovate pipeline, Renovate merges
+# (the infrastructure repo) pins `latest@sha256:…`; this starts its Renovate pipeline, Renovate merges
 # the new digest without an MR and ArgoCD rolls it out within minutes. Default branch only — a tag
 # does not move :latest.
 #
-# CI_JOB_TOKEN only works while private/<redacted>-cluster lists this project in its job token allowlist
+# CI_JOB_TOKEN only works while the infrastructure repo lists this project in its job token allowlist
 # (Settings > CI/CD > Job token permissions). Otherwise 403, and `curl -f` turns the job red instead of
 # swallowing it.
 #

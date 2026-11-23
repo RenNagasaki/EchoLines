@@ -2,7 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-# NuGet.config comes first and on its own: <redacted> has a private company feed configured
+# NuGet.config comes first and on its own: a developer machine may have a private company feed configured
 # globally that answers 401. The file clears the source list down to nuget.org, and restore fails
 # without it.
 COPY NuGet.config ./
