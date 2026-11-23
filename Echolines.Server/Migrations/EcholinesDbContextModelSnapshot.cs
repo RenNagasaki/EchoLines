@@ -56,6 +56,9 @@ namespace Echolines.Server.Migrations
                     b.Property<bool>("OriginOperator")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("Paged")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("PromotedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -131,6 +134,9 @@ namespace Echolines.Server.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<bool>("Paged")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Race")
                         .HasMaxLength(32)

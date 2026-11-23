@@ -119,6 +119,11 @@ therefore outgrows `lines`, which is why every view is paginated and indexed fro
   folds `""`, `SYSTEM` and the four localised names onto `SYSTEM`, so live and harvest votes land on
   one entry. Rejecting the empty name — which is what the first version did — threw away most of the
   quest dialogue in the game, on both endpoints.
+- **`paged` (shown over several Talk windows) is sticky, keyless and unvoted.** One report sets it on
+  a pending entry or a known line, nothing clears it; `LinePromotion` copies/ORs it. On a known line
+  it is caught up like the origin flags (`PagedUpdated`, counts against `ReadOnly`) — "already known
+  ⇒ do nothing" would swallow it, since the row usually arrived first without it. Insights shows it
+  next to the origin (`· paged`); no view filters on it yet. `PagedFlagTests`.
 - **An empty `Admin:PasswordHash` refuses every login**, never allows every login.
 - **`Server:BehindReverseProxy` is opt-in and matters more than it looks.** Off, `X-Forwarded-For` is
   ignored — correct for a directly exposed port, where honouring it would let a caller invent an

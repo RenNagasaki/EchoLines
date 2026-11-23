@@ -33,5 +33,17 @@ public class PendingLine
 
     public PendingState State { get; set; } = PendingState.Pending;
 
+    /// <summary>
+    /// The game shows this line spread over several Talk windows (long <c>quest/*</c> and
+    /// <c>cut_scene/*</c> rows). Sticky: once any report carries it, it stays set, and promotion carries it into <see cref="Line"/> — a later report
+    /// without it is a client that cannot tell, not evidence that the line fits one window.
+    /// </summary>
+    /// <remarks>
+    /// Why it matters: the harvest reports such a row whole, the live path only the window texts, so
+    /// the whole row never collects a live vote under its own key. Consumers need to know that a
+    /// row's absence from live play is expected, and that its pieces arrive as separate lines.
+    /// </remarks>
+    public bool Paged { get; set; }
+
     public List<PendingVote> Votes { get; set; } = [];
 }

@@ -25,6 +25,7 @@ public static class LinePromotion
         SeenLive = pending.Votes.Any(v => v.Origin == LineOrigin.Live),
         SeenHarvest = pending.Votes.Any(v => v.Origin == LineOrigin.Harvest),
         OriginOperator = false,
+        Paged = pending.Paged,
     };
 
     /// <summary>
@@ -45,6 +46,13 @@ public static class LinePromotion
         if (!line.SeenHarvest && pending.Votes.Any(v => v.Origin == LineOrigin.Harvest))
         {
             line.SeenHarvest = true;
+            changed = true;
+        }
+
+        // Sticky in this direction too: a release never clears a flag the line already has.
+        if (pending.Paged && !line.Paged)
+        {
+            line.Paged = true;
             changed = true;
         }
 

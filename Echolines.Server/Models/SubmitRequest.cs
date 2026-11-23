@@ -47,6 +47,13 @@ public class SubmitLine
 
     /// <summary>Which addon the line came from (<c>AddonTalk</c>, <c>AddonBattleTalk</c>, …). Informational.</summary>
     public string? Source { get; set; }
+
+    /// <summary>
+    /// The game shows this line over several Talk windows. Optional; absent means "not known", never
+    /// "fits one window". Sticky on the server, see <see cref="Data.Entities.Line.Paged"/>. Not part
+    /// of the key and not subject to consensus — the text is what gets voted on.
+    /// </summary>
+    public bool? Paged { get; set; }
 }
 
 /// <summary>What one call to the ingest service did. Used for logging and tests, never returned to the client.</summary>
@@ -58,6 +65,9 @@ public record IngestResult
     public int NewVotes { get; init; }
     public int Promoted { get; init; }
     public int OriginUpdated { get; init; }
+
+    /// <summary>Lines (known or pending) that gained the <see cref="SubmitLine.Paged"/> flag with this call.</summary>
+    public int PagedUpdated { get; init; }
     public int DroppedRejected { get; init; }
     public int DroppedInvalid { get; init; }
 
@@ -65,7 +75,7 @@ public record IngestResult
     public int HashMismatch { get; init; }
 
     /// <summary>True when nothing at all was written — the normal case once a user has played a while.</summary>
-    public bool ReadOnly => NewPending == 0 && NewVotes == 0 && Promoted == 0 && OriginUpdated == 0;
+    public bool ReadOnly => NewPending == 0 && NewVotes == 0 && Promoted == 0 && OriginUpdated == 0 && PagedUpdated == 0;
 }
 
 public static class OriginParser

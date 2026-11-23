@@ -130,8 +130,12 @@ else
 
     private static string Origins(Line line)
     {
+        // "paged" next to the origin, not as a view of its own: it explains why a harvested row has
+        // no live vote (players only meet its window pieces), which is exactly where you look.
+        var paged = line.Paged ? " · paged" : "";
+
         if (line.OriginOperator && !line.SeenLive && !line.SeenHarvest)
-            return "operator";
+            return "operator" + paged;
 
         return (line.SeenLive, line.SeenHarvest) switch
         {
@@ -139,7 +143,7 @@ else
             (true, false) => "live",
             (false, true) => "harvest",
             _ => "—",
-        };
+        } + paged;
     }
 
     private static string Explanation(LineView view) => view switch

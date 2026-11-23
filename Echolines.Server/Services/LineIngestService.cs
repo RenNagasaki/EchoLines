@@ -90,6 +90,7 @@ public class LineIngestService(
         var newVotes = 0;
         var promoted = 0;
         var originUpdated = 0;
+        var pagedUpdated = 0;
         var droppedRejected = 0;
 
         foreach (var c in candidates)
@@ -102,6 +103,14 @@ public class LineIngestService(
                 alreadyKnown++;
                 if (UpdateOrigin(existing, origin, now))
                     originUpdated++;
+                // "Known" must not swallow the flag: the line usually arrived first without it (an
+                // older client, or a live report before the harvest's guess), and the report that
+                // finally carries it is the only chance to record it.
+                if (c.Paged && !existing.Paged)
+                {
+                    existing.Paged = true;
+                    pagedUpdated++;
+                }
                 continue;
             }
 
@@ -118,6 +127,13 @@ public class LineIngestService(
                 // reports and walks straight back into the public stock the operator just kept it out of.
                 droppedRejected++;
                 continue;
+            }
+            else if (c.Paged && !pending.Paged)
+            {
+                // Before the vote check: an installation that already voted for the text may be the
+                // very one that now knows it is paged.
+                pending.Paged = true;
+                pagedUpdated++;
             }
 
             if (pending.Votes.Any(v => v.VoterKey == voterKey))
@@ -153,6 +169,7 @@ public class LineIngestService(
             NewVotes = newVotes,
             Promoted = promoted,
             OriginUpdated = originUpdated,
+            PagedUpdated = pagedUpdated,
             DroppedRejected = droppedRejected,
             DroppedInvalid = invalid,
             HashMismatch = mismatched,
@@ -216,6 +233,7 @@ public class LineIngestService(
         LastSeenUtc = now,
         HitCount = 0,
         State = PendingState.Pending,
+        Paged = c.Paged,
     };
 
     private static Candidate? Validate(SubmitLine line, ref int mismatched)
@@ -249,7 +267,8 @@ public class LineIngestService(
             Trim(line.Race, 32),
             line.NpcBaseId,
             text,
-            hash);
+            hash,
+            line.Paged == true);
     }
 
     private static string? Trim(string? value, int max)
@@ -271,7 +290,8 @@ public class LineIngestService(
         string? Race,
         long? NpcBaseId,
         string Text,
-        string TextHash);
+        string TextHash,
+        bool Paged);
 
     private readonly record struct LineKeyTuple(string Lang, string Npc, string TextHash);
 }

@@ -15,10 +15,13 @@ const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const dotnet = path.join(os.homedir(), '.dotnet', process.platform === 'win32' ? 'dotnet.exe' : 'dotnet');
+// Windows: benutzereigenes SDK unter ~/.dotnet (System-SDK ist 9). macOS: das System-SDK ist 10,
+// ~/.dotnet gibt es dort nicht -> 'dotnet' vom PATH.
+const userDotnet = path.join(os.homedir(), '.dotnet', process.platform === 'win32' ? 'dotnet.exe' : 'dotnet');
+const dotnet = fs.existsSync(userDotnet) ? userDotnet : (process.platform === 'win32' ? null : 'dotnet');
 
-if (!fs.existsSync(dotnet)) {
-  console.error(`verify.js: ${dotnet} nicht gefunden`);
+if (!dotnet) {
+  console.error(`verify.js: ${userDotnet} nicht gefunden`);
   process.exit(2);
 }
 

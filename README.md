@@ -36,10 +36,17 @@ A player saw a dialogue line. The client buffers and sends roughly every 60 seco
       "race": "Elezen", "npcBaseId": 1000123,
       "text": "Nun denn, <PLAYERFIRSTNAME>, ...",  // placeholder, NEVER the real name
       "hash": "<slug>",
-      "source": "AddonTalk" }
+      "source": "AddonTalk",
+      "paged": true }             // optional: the game shows this line over several Talk windows
   ]
 }
 ```
+
+`paged` marks a long `quest/*` / `cut_scene/*` row that the game splits over several Talk windows.
+The harvest reports such a row whole, the live path only its window texts, so the row itself never
+collects live votes under its own key. The flag is **sticky** (once set, never cleared — absent means
+"not known", not "fits one window"), is **not part of the key** and **not voted on**, and a report
+carrying it for a line the server already knows records it instead of being a pure read.
 
 ### `POST /v1/lines/import` — the bulk path
 
