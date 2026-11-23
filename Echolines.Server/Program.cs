@@ -52,6 +52,7 @@ builder.Services.AddEcholinesRateLimiting(rateLimits, o =>
             })));
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IPagedPieceMarker, PagedPieceMarker>();
 builder.Services.AddScoped<ILineIngestService, LineIngestService>();
 builder.Services.AddScoped<ILineReviewService, LineReviewService>();
 builder.Services.AddScoped<IDriveImportService, DriveImportService>();

@@ -59,6 +59,9 @@ namespace Echolines.Server.Migrations
                     b.Property<bool>("Paged")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("PagedPiece")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("PromotedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -94,6 +97,8 @@ namespace Echolines.Server.Migrations
                     b.HasIndex("Lang", "NpcName");
 
                     b.HasIndex("SeenLive", "SeenHarvest");
+
+                    b.HasIndex("Lang", "NpcName", "Paged");
 
                     b.HasIndex("Lang", "NpcName", "TextHash")
                         .IsUnique();

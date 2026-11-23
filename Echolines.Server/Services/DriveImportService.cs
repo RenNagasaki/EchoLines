@@ -45,7 +45,11 @@ public interface IDriveImportService
 /// conflict report rather than into a public database.
 /// </para>
 /// </remarks>
-public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogger<DriveImportService> log)
+public class DriveImportService(
+    EcholinesDbContext db,
+    TimeProvider clock,
+    IPagedPieceMarker pieces,
+    ILogger<DriveImportService> log)
     : IDriveImportService
 {
     /// <summary>Dalamud's <c>ClientLanguage</c> names, as they appear in the file name.</summary>
@@ -83,6 +87,7 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
             var existing = (await db.Lines.Where(l => hashes.Contains(l.TextHash)).ToListAsync(ct))
                 .Select(l => (l.Lang, l.NpcName, l.TextHash))
                 .ToHashSet();
+            var added = new List<Line>();
 
             foreach (var p in parsed)
             {
@@ -92,7 +97,7 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
                     continue;
                 }
 
-                db.Lines.Add(new Line
+                var line = new Line
                 {
                     Lang = p.Lang,
                     NpcName = p.Npc,
@@ -109,12 +114,16 @@ public class DriveImportService(EcholinesDbContext db, TimeProvider clock, ILogg
                     // The third origin. Without it these rows would read as "exists in the game files but
                     // nobody has met it", when in truth nothing whatsoever is known about them.
                     OriginOperator = true,
-                });
+                };
+                db.Lines.Add(line);
+                added.Add(line);
 
                 imported++;
             }
 
             await db.SaveChangesAsync(ct);
+            // The old Drive stock came from live play, so it holds window pieces too.
+            await pieces.MarkAsync(added.Select(l => l.Id).ToList(), ct);
         }
 
         if (log.IsEnabled(LogLevel.Information))

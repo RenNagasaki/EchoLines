@@ -35,7 +35,7 @@ public class QuarantinePageTests : TestContext
             Task.FromResult(new Page<Line>([], 0, 0, 50));
 
         public Task<InsightCounts> GetCountsAsync(CancellationToken ct = default) =>
-            Task.FromResult(new InsightCounts(0, 0, 0, 0, 0, 0, 0));
+            Task.FromResult(new InsightCounts(0, 0, 0, 0, 0, 0, 0, 0, 0));
 
         public Task<int> ApproveAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default)
         {

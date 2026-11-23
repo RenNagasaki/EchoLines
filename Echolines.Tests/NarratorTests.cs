@@ -96,7 +96,7 @@ public class NarratorTests
         var file = new DriveImportItem(name, new MemoryStream(Encoding.UTF8.GetBytes(json)));
 
         await using var db = h.NewContext();
-        var report = await new DriveImportService(db, h.Clock, NullLogger<DriveImportService>.Instance)
+        var report = await new DriveImportService(db, h.Clock, new PagedPieceMarker(db), NullLogger<DriveImportService>.Instance)
             .ImportAsync([file]);
 
         Assert.Empty(report.Conflicts);

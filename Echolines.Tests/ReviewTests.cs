@@ -10,7 +10,7 @@ public class ReviewTests
     private static LineReviewService Review(IngestTestHarness h, out Echolines.Server.Data.EcholinesDbContext db)
     {
         db = h.NewContext();
-        return new LineReviewService(db, h.Clock);
+        return new LineReviewService(db, h.Clock, new PagedPieceMarker(db));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class ReviewTests
             id = (await db.PendingLines.SingleAsync()).Id;
 
         await using (var db = h.NewContext())
-            Assert.Equal(1, await new LineReviewService(db, h.Clock).ApproveAsync([id]));
+            Assert.Equal(1, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAsync([id]));
 
         await using var check = h.NewContext();
         var line = await check.Lines.SingleAsync();
@@ -45,10 +45,10 @@ public class ReviewTests
             id = (await db.PendingLines.SingleAsync()).Id;
 
         await using (var db = h.NewContext())
-            Assert.Equal(1, await new LineReviewService(db, h.Clock).RejectAsync([id]));
+            Assert.Equal(1, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).RejectAsync([id]));
 
         await using var check = h.NewContext();
-        var review = new LineReviewService(check, h.Clock);
+        var review = new LineReviewService(check, h.Clock, new PagedPieceMarker(check));
 
         Assert.Empty((await review.QueryPendingAsync(new PendingFilter())).Items);
         Assert.Single((await review.QueryPendingAsync(new PendingFilter { State = PendingState.Rejected })).Items);
@@ -82,7 +82,7 @@ public class ReviewTests
         }
 
         await using (var db = h.NewContext())
-            await new LineReviewService(db, h.Clock).ApproveAsync([id]);
+            await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAsync([id]);
 
         await using var check = h.NewContext();
         var line = await check.Lines.SingleAsync();
@@ -102,10 +102,10 @@ public class ReviewTests
             id = (await db.PendingLines.SingleAsync()).Id;
 
         await using (var db = h.NewContext())
-            await new LineReviewService(db, h.Clock).RejectAsync([id]);
+            await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).RejectAsync([id]);
 
         await using (var db = h.NewContext())
-            Assert.Equal(0, await new LineReviewService(db, h.Clock).ApproveAsync([id]));
+            Assert.Equal(0, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAsync([id]));
 
         await using var check = h.NewContext();
         Assert.Empty(check.Lines);
@@ -120,7 +120,7 @@ public class ReviewTests
         await h.SubmitHarvest(IngestTestHarness.InstallA, IngestTestHarness.Line("Only the game files know this."));
 
         await using var db = h.NewContext();
-        var review = new LineReviewService(db, h.Clock);
+        var review = new LineReviewService(db, h.Clock, new PagedPieceMarker(db));
 
         var gap = await review.QueryLinesAsync(new LineFilter { View = LineView.HarvestGap });
         Assert.Equal("Only a player has heard this.", Assert.Single(gap.Items).Text);
@@ -144,7 +144,7 @@ public class ReviewTests
             await h.SubmitLive(IngestTestHarness.InstallA, IngestTestHarness.Line($"Line number {i}."));
 
         await using var db = h.NewContext();
-        var review = new LineReviewService(db, h.Clock);
+        var review = new LineReviewService(db, h.Clock, new PagedPieceMarker(db));
 
         var seen = new HashSet<int>();
         var first = await review.QueryPendingAsync(new PendingFilter { PageSize = 10 });
@@ -173,7 +173,7 @@ public class ReviewTests
 
         var reported = new List<int>();
         await using (var db = h.NewContext())
-            Assert.Equal(total, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter(), reported.Add));
+            Assert.Equal(total, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAllAsync(new PendingFilter(), reported.Add));
 
         Assert.Equal([LineReviewService.ApproveAllBatchSize, LineReviewService.ApproveAllBatchSize * 2, total], reported);
 
@@ -193,7 +193,7 @@ public class ReviewTests
             IngestTestHarness.Line("Deutsch eins.", lang: "de"));
 
         await using (var db = h.NewContext())
-            Assert.Equal(2, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter { Lang = "en" }));
+            Assert.Equal(2, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAllAsync(new PendingFilter { Lang = "en" }));
 
         await using var check = h.NewContext();
         Assert.All(await check.Lines.ToListAsync(), l => Assert.Equal("en", l.Lang));
@@ -211,12 +211,12 @@ public class ReviewTests
         await using (var db = h.NewContext())
         {
             var rejected = (await db.PendingLines.SingleAsync(p => p.Text == "Keep me out.")).Id;
-            await new LineReviewService(db, h.Clock).RejectAsync([rejected]);
+            await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).RejectAsync([rejected]);
         }
 
         // The page passes whatever state it is showing; the service must still only release pending ones.
         await using (var db = h.NewContext())
-            Assert.Equal(1, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter { State = PendingState.Rejected }));
+            Assert.Equal(1, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAllAsync(new PendingFilter { State = PendingState.Rejected }));
 
         await using var check = h.NewContext();
         Assert.Equal("Let me in.", (await check.Lines.SingleAsync()).Text);
@@ -246,7 +246,7 @@ public class ReviewTests
         }
 
         await using (var db = h.NewContext())
-            Assert.Equal(1, await new LineReviewService(db, h.Clock).ApproveAllAsync(new PendingFilter()));
+            Assert.Equal(1, await new LineReviewService(db, h.Clock, new PagedPieceMarker(db)).ApproveAllAsync(new PendingFilter()));
 
         await using var check = h.NewContext();
         var line = await check.Lines.SingleAsync();

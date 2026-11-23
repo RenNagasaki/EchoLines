@@ -19,6 +19,8 @@
         <div><strong>@_counts.Lines</strong><span>public lines</span></div>
         <div><strong>@_counts.HarvestGap</strong><span>harvest gap</span></div>
         <div><strong>@_counts.NeverEncountered</strong><span>never encountered</span></div>
+        <div><strong>@_counts.PagedPieces</strong><span>window pieces</span></div>
+        <div><strong>@_counts.PagedNotLive</strong><span>paged, not live</span></div>
         <div><strong>@_counts.OperatorOnly</strong><span>Drive import only</span></div>
         <div><strong>@_counts.Pending</strong><span>in quarantine</span></div>
         <div><strong>@_counts.Rejected</strong><span>turned down</span></div>
@@ -29,6 +31,8 @@
     <select @bind="_view" @bind:after="Reload">
         <option value="@LineView.HarvestGap">Harvest gap — seen live, never harvested</option>
         <option value="@LineView.NeverEncountered">Never encountered — harvested, never seen live</option>
+        <option value="@LineView.PagedPieces">Window pieces — live text of one window of a paged line</option>
+        <option value="@LineView.PagedNotLive">Paged, not live — harvested row shown over several windows</option>
         <option value="@LineView.OperatorOnly">Drive import only — nothing known</option>
         <option value="@LineView.All">All public lines</option>
     </select>
@@ -130,9 +134,9 @@ else
 
     private static string Origins(Line line)
     {
-        // "paged" next to the origin, not as a view of its own: it explains why a harvested row has
-        // no live vote (players only meet its window pieces), which is exactly where you look.
-        var paged = line.Paged ? " · paged" : "";
+        // Next to the origin as well as in their own views: in "All" they explain why a harvested row
+        // has no live vote (players only meet its windows) and why a live text was never harvested.
+        var paged = line.Paged ? " · paged" : line.PagedPiece ? " · window piece" : "";
 
         if (line.OriginOperator && !line.SeenLive && !line.SeenHarvest)
             return "operator" + paged;
@@ -152,6 +156,10 @@ else
             "A player met this line in game and no harvest has ever delivered it. These are the gaps in the extraction.",
         LineView.NeverEncountered =>
             "The line exists in the game files but nobody has run into it — dead content, an unused line, or a patch's advance data.",
+        LineView.PagedPieces =>
+            "Seen live, never harvested, but the text is one Talk window of a paged line of the same NPC. The harvest delivers it as part of the whole row, so it is not a gap.",
+        LineView.PagedNotLive =>
+            "The game shows this row over several Talk windows. Players meet its windows, and only clients that join them report the whole row, so the missing live vote is expected rather than a sign of dead content.",
         LineView.OperatorOnly =>
             "Imported from the old Google Drive stock. It has no vote behind it, so nothing is known about whether it is live or in the files.",
         _ => "Everything that has made it into the public stock.",

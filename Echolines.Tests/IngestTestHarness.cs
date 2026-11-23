@@ -55,6 +55,7 @@ public sealed class IngestTestHarness : IDisposable
             db,
             Options.Create(_options),
             Clock,
+            new PagedPieceMarker(db),
             NullLogger<LineIngestService>.Instance);
 
         return await service.IngestAsync(

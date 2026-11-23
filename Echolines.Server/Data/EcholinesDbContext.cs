@@ -27,6 +27,8 @@ public class EcholinesDbContext(DbContextOptions<EcholinesDbContext> options) : 
             e.HasIndex(x => x.LastSeenUtc);
             // Phase 6 ("what does the harvest not know?") reads exactly this pair.
             e.HasIndex(x => new { x.SeenLive, x.SeenHarvest });
+            // PagedPieceMarker: "the paged rows of this NPC" is the inner side of every piece test.
+            e.HasIndex(x => new { x.Lang, x.NpcName, x.Paged });
         });
 
         modelBuilder.Entity<PendingLine>(e =>

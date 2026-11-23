@@ -15,6 +15,7 @@ public class LineIngestService(
     EcholinesDbContext db,
     IOptions<IngestOptions> options,
     TimeProvider clock,
+    IPagedPieceMarker pieces,
     ILogger<LineIngestService> log) : ILineIngestService
 {
     private readonly IngestOptions _options = options.Value;
@@ -92,6 +93,8 @@ public class LineIngestService(
         var originUpdated = 0;
         var pagedUpdated = 0;
         var droppedRejected = 0;
+        // Lines that are new or newly paged: the only ones whose piece status can change.
+        var touched = new List<Line>();
 
         foreach (var c in candidates)
         {
@@ -110,6 +113,7 @@ public class LineIngestService(
                 {
                     existing.Paged = true;
                     pagedUpdated++;
+                    touched.Add(existing);
                 }
                 continue;
             }
@@ -154,12 +158,16 @@ public class LineIngestService(
             {
                 var line = Promote(pending, now);
                 knownLines[key] = line;
+                touched.Add(line);
                 promoted++;
             }
         }
 
         if (db.ChangeTracker.HasChanges())
             await db.SaveChangesAsync(ct);
+
+        // After the save: new lines need their ids, and the marker works in SQL against saved rows.
+        await pieces.MarkAsync(touched.Select(l => l.Id).ToList(), ct);
 
         return new IngestResult
         {

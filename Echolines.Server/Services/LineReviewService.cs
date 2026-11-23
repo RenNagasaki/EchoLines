@@ -34,11 +34,29 @@ public enum LineView
 {
     All,
 
-    /// <summary>Seen live, never harvested — the harvest gap. This is what the whole build is for.</summary>
+    /// <summary>
+    /// Seen live, never harvested — the harvest gap. This is what the whole build is for. Window pieces
+    /// of a paged line are not part of it (<see cref="PagedPieces"/>).
+    /// </summary>
     HarvestGap,
 
-    /// <summary>Harvested, never seen live — dead content, unused lines, a patch's advance data.</summary>
+    /// <summary>
+    /// Harvested, never seen live — dead content, unused lines, a patch's advance data. Paged lines are
+    /// not part of it (<see cref="PagedNotLive"/>).
+    /// </summary>
     NeverEncountered,
+
+    /// <summary>
+    /// Seen live, never harvested, but the text is one Talk window of a paged line: explained, the
+    /// harvest delivers it as part of the whole row.
+    /// </summary>
+    PagedPieces,
+
+    /// <summary>
+    /// Paged, harvested, never seen live as a whole. Expected: players meet such a row only as its window
+    /// pieces unless their client reports the whole row too. Whether anybody met it cannot be told here.
+    /// </summary>
+    PagedNotLive,
 
     /// <summary>From the operator's Drive import: nothing at all is known about it.</summary>
     OperatorOnly,
@@ -58,6 +76,8 @@ public record InsightCounts(
     int Lines,
     int HarvestGap,
     int NeverEncountered,
+    int PagedPieces,
+    int PagedNotLive,
     int OperatorOnly,
     int Pending,
     int Rejected,
@@ -85,7 +105,7 @@ public interface ILineReviewService
     Task<int> RejectAsync(IReadOnlyCollection<int> pendingIds, CancellationToken ct = default);
 }
 
-public class LineReviewService(EcholinesDbContext db, TimeProvider clock) : ILineReviewService
+public class LineReviewService(EcholinesDbContext db, TimeProvider clock, IPagedPieceMarker pieces) : ILineReviewService
 {
     /// <summary>Entries per round trip of <see cref="ApproveAllAsync"/>. Large enough to be quick, small enough to stay flat in memory.</summary>
     public const int ApproveAllBatchSize = 1000;
@@ -133,15 +153,7 @@ public class LineReviewService(EcholinesDbContext db, TimeProvider clock) : ILin
 
     public async Task<Page<Line>> QueryLinesAsync(LineFilter filter, CancellationToken ct = default)
     {
-        var query = db.Lines.AsQueryable();
-
-        query = filter.View switch
-        {
-            LineView.HarvestGap => query.Where(l => l.SeenLive && !l.SeenHarvest),
-            LineView.NeverEncountered => query.Where(l => l.SeenHarvest && !l.SeenLive),
-            LineView.OperatorOnly => query.Where(l => l.OriginOperator && !l.SeenLive && !l.SeenHarvest),
-            _ => query,
-        };
+        var query = InView(db.Lines, filter.View);
 
         if (!string.IsNullOrWhiteSpace(filter.Lang))
             query = query.Where(l => l.Lang == filter.Lang);
@@ -164,11 +176,28 @@ public class LineReviewService(EcholinesDbContext db, TimeProvider clock) : ILin
         return new Page<Line>(items, total, filter.PageIndex, filter.PageSize);
     }
 
+    /// <summary>
+    /// The view conditions, shared by the list and the counts so a number above the table always means
+    /// the rows below it. Plain flag tests only: the substring work behind <c>PagedPiece</c> was done
+    /// when the line was written (<see cref="PagedPieceMarker"/>).
+    /// </summary>
+    private static IQueryable<Line> InView(IQueryable<Line> query, LineView view) => view switch
+    {
+        LineView.HarvestGap => query.Where(l => l.SeenLive && !l.SeenHarvest && !l.PagedPiece),
+        LineView.NeverEncountered => query.Where(l => l.SeenHarvest && !l.SeenLive && !l.Paged),
+        LineView.PagedPieces => query.Where(l => l.SeenLive && !l.SeenHarvest && l.PagedPiece),
+        LineView.PagedNotLive => query.Where(l => l.SeenHarvest && !l.SeenLive && l.Paged),
+        LineView.OperatorOnly => query.Where(l => l.OriginOperator && !l.SeenLive && !l.SeenHarvest),
+        _ => query,
+    };
+
     public async Task<InsightCounts> GetCountsAsync(CancellationToken ct = default) => new(
         Lines: await db.Lines.CountAsync(ct),
-        HarvestGap: await db.Lines.CountAsync(l => l.SeenLive && !l.SeenHarvest, ct),
-        NeverEncountered: await db.Lines.CountAsync(l => l.SeenHarvest && !l.SeenLive, ct),
-        OperatorOnly: await db.Lines.CountAsync(l => l.OriginOperator && !l.SeenLive && !l.SeenHarvest, ct),
+        HarvestGap: await InView(db.Lines, LineView.HarvestGap).CountAsync(ct),
+        NeverEncountered: await InView(db.Lines, LineView.NeverEncountered).CountAsync(ct),
+        PagedPieces: await InView(db.Lines, LineView.PagedPieces).CountAsync(ct),
+        PagedNotLive: await InView(db.Lines, LineView.PagedNotLive).CountAsync(ct),
+        OperatorOnly: await InView(db.Lines, LineView.OperatorOnly).CountAsync(ct),
         Pending: await db.PendingLines.CountAsync(p => p.State == PendingState.Pending, ct),
         Rejected: await db.PendingLines.CountAsync(p => p.State == PendingState.Rejected, ct),
         Promoted: await db.PendingLines.CountAsync(p => p.State == PendingState.Promoted, ct));
@@ -234,19 +263,28 @@ public class LineReviewService(EcholinesDbContext db, TimeProvider clock) : ILin
             .ToDictionary(l => (l.Lang, l.NpcName, l.TextHash));
 
         var moved = 0;
+        var touched = new List<Line>();
 
         foreach (var pending in entries)
         {
             if (existing.TryGetValue((pending.Lang, pending.NpcName, pending.TextHash), out var line))
-                LinePromotion.MergeInto(line, pending, now);
+            {
+                if (LinePromotion.MergeInto(line, pending, now))
+                    touched.Add(line);
+            }
             else
-                db.Lines.Add(LinePromotion.CreateFrom(pending, now));
+            {
+                line = LinePromotion.CreateFrom(pending, now);
+                db.Lines.Add(line);
+                touched.Add(line);
+            }
 
             pending.State = PendingState.Promoted;
             moved++;
         }
 
         await db.SaveChangesAsync(ct);
+        await pieces.MarkAsync(touched.Select(l => l.Id).ToList(), ct);
         return moved;
     }
 

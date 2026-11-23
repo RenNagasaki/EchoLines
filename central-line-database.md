@@ -288,6 +288,13 @@ beantwortbar, sobald jede Stimme mitbringt, woher sie kam:
   niemandem begegnet (toter Inhalt, ungenutzte Zeile, Vorab-Daten eines Patches).
 - beides `true` ⇒ der Normalfall, uninteressant.
 
+**Nachtrag 2026-11-23 — auf mehrere Talk-Fenster verteilte Zeilen (`paged`):** Der Harvest liefert
+eine solche Zeile ganz, Live nur die Fenstertexte. Ohne Sonderregel stünden die Fenstertexte als
+Harvest-Lücke da und die ganze Zeile als „nie begegnet". Ein Fenstertext, der Teil einer
+`paged`-Zeile gleicher Sprache und gleichen NPCs ist, bekommt deshalb `paged_piece = true` (beim
+Schreiben bestimmt, nicht in der Ansicht) und steht in einer eigenen Ansicht „Fensterstücke";
+`paged`-Zeilen ohne Live-Stimme stehen unter „paged, nicht live" statt „nie begegnet".
+
 Das ist strenger als der alte Entwurf und kostet nichts: zwei Spalten und ein Feld je Stimme. Und es
 **veraltet nicht mit dem Spielpatch**, weil es keinen eingefrorenen Referenzstand mehr gibt.
 

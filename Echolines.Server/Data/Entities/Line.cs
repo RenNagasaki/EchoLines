@@ -55,4 +55,15 @@ public class Line
     /// row's absence from live play is expected, and that its pieces arrive as separate lines.
     /// </remarks>
     public bool Paged { get; set; }
+
+    /// <summary>
+    /// This line is one Talk window of a <see cref="Paged"/> line of the same language and NPC: its
+    /// text is part of that row's text. Set by <see cref="Services.PagedPieceMarker"/>, sticky.
+    /// </summary>
+    /// <remarks>
+    /// Such a line is seen live but no harvest delivers it under its own key, because the harvest
+    /// reports the whole row. It is therefore explained, not a harvest gap — the Insights views keep
+    /// it out of <c>HarvestGap</c> and show it on its own.
+    /// </remarks>
+    public bool PagedPiece { get; set; }
 }

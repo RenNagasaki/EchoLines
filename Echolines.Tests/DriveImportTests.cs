@@ -21,7 +21,7 @@ public class DriveImportTests
         $"{language}_Male_Elezen_{npc}_{LineKey.FromText(text)}.json";
 
     private static DriveImportService Service(IngestTestHarness h, Echolines.Server.Data.EcholinesDbContext db) =>
-        new(db, h.Clock, NullLogger<DriveImportService>.Instance);
+        new(db, h.Clock, new PagedPieceMarker(db), NullLogger<DriveImportService>.Instance);
 
     [Fact]
     public async Task Imported_lines_go_straight_into_the_main_table_marked_as_operator_origin()

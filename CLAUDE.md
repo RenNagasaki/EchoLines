@@ -45,7 +45,7 @@ Echolines.Server/
   Program.cs              host wiring; also the `hash-password` one-shot command
   Data/                   EcholinesDbContext, LineLimits, Entities/{Line,PendingLine,PendingVote}
   Models/SubmitRequest    the wire format of both endpoints
-  Services/               LineKey, LineIngestService, LinePromotion, LineReviewService,
+  Services/               LineKey, LineIngestService, LinePromotion, LineReviewService, PagedPieceMarker,
                           DriveImportService, RateLimitPolicies, IngestOptions
   Endpoints/              POST /v1/lines, POST /v1/lines/import
   Admin/                  AdminOptions, AdminPasswordHasher, AdminEndpoints (login/logout)
@@ -123,7 +123,16 @@ therefore outgrows `lines`, which is why every view is paginated and indexed fro
   a pending entry or a known line, nothing clears it; `LinePromotion` copies/ORs it. On a known line
   it is caught up like the origin flags (`PagedUpdated`, counts against `ReadOnly`) — "already known
   ⇒ do nothing" would swallow it, since the row usually arrived first without it. Insights shows it
-  next to the origin (`· paged`); no view filters on it yet. `PagedFlagTests`.
+  next to the origin (`· paged`). `PagedFlagTests`.
+- **Window pieces (`lines.PagedPiece`) are decided at write time, not in the views.** A live text that
+  is part of a paged line's text (same lang + NPC; `-` and blanks dropped on both sides, because a
+  window wrap comes back as `Vor- bereitungen`) is a piece. `PagedPieceMarker.MarkAsync(ids)` runs
+  after every `SaveChanges` that creates a line or newly sets `Paged` (ingest, manual release, Drive
+  import), in both directions, since either side may arrive first; the migration backfills old rows.
+  A substring `EXISTS` in the views would pair every gap line with every paged line of its NPC (the
+  narrator holds most quest text) on each page load. Views: `HarvestGap`/`NeverEncountered` exclude
+  pieces/paged rows, which get their own views `PagedPieces`/`PagedNotLive`; list and counts share
+  `InView`. Pending entries are not marked (Quarantine unchanged). `PagedPieceTests`.
 - **An empty `Admin:PasswordHash` refuses every login**, never allows every login.
 - **`Server:BehindReverseProxy` is opt-in and matters more than it looks.** Off, `X-Forwarded-For` is
   ignored — correct for a directly exposed port, where honouring it would let a caller invent an
