@@ -134,6 +134,9 @@ build:image:
 # CI_JOB_TOKEN only works while private/<redacted>-cluster lists this project in its job token allowlist
 # (Settings > CI/CD > Job token permissions). Otherwise 403, and `curl -f` turns the job red instead of
 # swallowing it.
+#
+# The API URL comes from $CI_API_V4_URL, never a hardcoded host: the instance moved off its public
+# host name and the trigger silently answered an error for two pushes, so no image went live.
 deploy:cluster:
   stage: deploy
   image: curlimages/curl:8.11.1
@@ -146,7 +149,7 @@ deploy:cluster:
     - curl -sf -o /dev/null -X POST
       -F token=$CI_JOB_TOKEN
       -F ref=main
-      "https://gitlab.example.org/api/v4/projects/private%2F<redacted>-cluster/trigger/pipeline"
+      "$CI_API_V4_URL/projects/private%2F<redacted>-cluster/trigger/pipeline"
 
 # Datenschutz-Gate: laeuft genau dann, wenn gespiegelt wird (rules wie mirror-to-github),
 # und bricht den Mirror bei einem Verweis auf Person/Infrastruktur ab.
