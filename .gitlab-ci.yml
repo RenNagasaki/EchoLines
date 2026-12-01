@@ -163,6 +163,7 @@ privacy-gate:
   variables:
     PRIVACY_SCAN_MODE: tree
 
+# site-check: not-listed
 mirror-to-github:
   stage: mirror
   image: alpine/git:latest
