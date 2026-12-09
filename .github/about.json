@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "repository": "RenNagasaki/Echolines",
+  "description": "Community-fed database of FINAL FANTASY XIV dialogue lines in all four game languages. No user data is ever sent or stored.",
+  "topics": [
+    "ffxiv",
+    "final-fantasy-xiv",
+    "dialogue",
+    "database",
+    "localization",
+    "dotnet",
+    "csharp",
+    "echokraut"
+  ]
+}

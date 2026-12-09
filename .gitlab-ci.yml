@@ -3,6 +3,8 @@
 include:
   - project: private/claude
     file: tools/ci/privacy-gate.gitlab-ci.yml
+  - project: private/claude
+    file: tools/ci/github-about.gitlab-ci.yml
 
 stages:
   - security
@@ -100,6 +102,8 @@ build:image:
     entrypoint: [""]   # the image would start the executor directly; GitLab needs a shell
   needs: ["gitleaks", "test"]
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_COMMIT_BRANCH
     - if: $CI_COMMIT_TAG
   variables:
@@ -145,6 +149,8 @@ deploy:cluster:
   image: curlimages/curl:8.11.1
   needs: ["build:image"]
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     GIT_STRATEGY: none
