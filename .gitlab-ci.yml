@@ -1,8 +1,10 @@
-# Datenschutz-Gate vor dem GitHub-Mirror (Vorlage und Einrichtung: private/claude
-# › tools/ci/privacy-gate.gitlab-ci.yml).
+# GitHub (RenNagasaki/Echolines, .github/about.json) is a full-history mirror of main and its tags,
+# pushed by the shared template of private/claude after a clean privacy gate (rules/github-mirror.md).
 include:
   - project: private/claude
     file: tools/ci/privacy-gate.gitlab-ci.yml
+  - project: private/claude
+    file: tools/ci/github-mirror.gitlab-ci.yml
   - project: private/claude
     file: tools/ci/github-about.gitlab-ci.yml
 
@@ -66,8 +68,9 @@ sonarqube:
     # Coverage exclusions are narrower than they look: .razor is markup with no branch worth asserting
     # without a component-test harness, Program.cs is host wiring, and Migrations are generated. Every
     # file that holds a decision — the ingest, promotion, review, import and key services — stays measured.
-    # Project key hardcoded, like the GitHub mirror target below: it is not a secret, it never differs
-    # between branches, and a CI/CD variable for it is one more thing to forget when the repo is cloned.
+    # Project key hardcoded, like the GitHub mirror target in .github/about.json: it is not a secret,
+    # it never differs between branches, and a CI/CD variable for it is one more thing to forget when
+    # the repo is cloned.
     #
     # ⚠ It is NOT "Echolines". SonarQube projects here are provisioned by the GitLab integration, which
     # generates the key as echotools_<repo>_<uuid> — Echokraut's is echotools_echokraut_9b9e9dc6-… for
@@ -158,52 +161,10 @@ deploy:cluster:
     - curl -sf -o /dev/null -X POST
       -F token=$CI_JOB_TOKEN
       -F ref=main
-      "$CI_API_V4_URL/projects/private%2F<redacted>-cluster/trigger/pipeline"
-
-# Datenschutz-Gate: laeuft genau dann, wenn gespiegelt wird (rules wie mirror-to-github),
-# und bricht den Mirror bei einem Verweis auf Person/Infrastruktur ab.
-privacy-gate:
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_COMMIT_TAG
-  variables:
-    PRIVACY_SCAN_MODE: tree
+      "$CI_API_V4_URL/projects/private%2Fproxmox-cluster/trigger/pipeline"
 
 # site-check: not-listed
+# The secret scan stays a gate in front of the public mirror; gitleaks runs in every pipeline the
+# mirror runs in (branches, schedules, tags).
 mirror-to-github:
-  stage: mirror
-  image: alpine/git:latest
-  # Snapshot mirror, as for Echokraut: GitHub only ever sees the CURRENT state of main as a single
-  # parentless commit — no development history. Every push replaces that commit.
-  #
-  # `needs: gitleaks` only: the secret scan is what must pass before anything reaches the public
-  # mirror. Tests and the image do not gate it.
-  #
-  # Scope, so nobody expects more than this delivers:
-  #   * Only `main` and tag pipelines mirror. Feature branches stay on GitLab; branches already on
-  #     GitHub from the old full mirror are left alone (deleting them is a deliberate, manual act).
-  #   * Tags that already exist on GitHub still point at the OLD full history, which stays reachable
-  #     through them. This job makes future pushes history-free; it unpublishes nothing.
-  needs: ["gitleaks", "privacy-gate"]
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_COMMIT_TAG
-  variables:
-    GIT_SUBMODULE_STRATEGY: none
-  script:
-    - git config --global user.email "ci@example.org"
-    - git config --global user.name "Echolines CI"
-    # --orphan keeps the index, so committing right away reproduces the exact tree of this pipeline's
-    # commit with no parent.
-    - git checkout --orphan snapshot
-    - git commit -q -m "Echolines ${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
-    # Target path is hardcoded — the GitHub repo lives under RenNagasaki, but ${GITHUB_USER} is the CI
-    # auth identity and may differ. Using ${GITHUB_USER} on both sides routed the push to the wrong
-    # repo and triggered 403s on Echokraut.
-    - git remote add github "https://${GITHUB_USER}:${GITHUB_PAT}@github.com/RenNagasaki/Echolines.git"
-    # Force is inherent to the design: each snapshot is unrelated to the last.
-    - if [ -n "$CI_COMMIT_BRANCH" ]; then git push github snapshot:main --force; fi
-    # Tag pipelines: point the tag at the snapshot so a release never drags the full history back onto
-    # GitHub. NON-force: an existing GitHub tag (e.g. cut via the Release UI) is never silently
-    # overwritten — a collision is resolved by hand.
-    - if [ -n "$CI_COMMIT_TAG" ]; then git tag -f "$CI_COMMIT_TAG" && git push github "refs/tags/$CI_COMMIT_TAG"; fi
+  needs: [gitleaks, privacy-gate]

@@ -133,6 +133,10 @@ therefore outgrows `lines`, which is why every view is paginated and indexed fro
   narrator holds most quest text) on each page load. Views: `HarvestGap`/`NeverEncountered` exclude
   pieces/paged rows, which get their own views `PagedPieces`/`PagedNotLive`; list and counts share
   `InView`. Pending entries are not marked (Quarantine unchanged). `PagedPieceTests`.
+- **GitHub is a full-history mirror** of main and its tags, pushed by the shared `github-mirror`
+  template of private/claude after the history-mode privacy gate; `mirror-to-github` needs
+  `[gitleaks, privacy-gate]`. The history was rewritten on 2026-12-18 to clean it (new head 81e2bd5):
+  SHAs from before that date no longer exist, re-clone instead of pulling an old checkout.
 - **An empty `Admin:PasswordHash` refuses every login**, never allows every login.
 - **`Server:BehindReverseProxy` is opt-in and matters more than it looks.** Off, `X-Forwarded-For` is
   ignored — correct for a directly exposed port, where honouring it would let a caller invent an
